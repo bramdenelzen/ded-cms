@@ -1,0 +1,181 @@
+import { sql } from "./db";
+import { HttpError } from "./auth";
+import type { Node, PageContent } from "../shared/config";
+import { getCollection } from "./collections";
+
+export interface PageRecord {
+  id: string;
+  path: string | null;
+  title: string;
+  /** Set for template pages: the collection whose entries use this page as their layout. */
+  templateFor: string | null;
+  templateForSlug: string | null;
+  draft: PageContent;
+  published: PageContent | null;
+  publishedAt: string | null;
+  updatedAt: string;
+  status: "draft" | "published" | "changed";
+}
+
+const EMPTY: PageContent = { nodes: [], seo: {} };
+
+function rowToPage(r: any): PageRecord {
+  const status =
+    r.published == null ? "draft" : JSON.stringify(r.published) === JSON.stringify(r.draft) ? "published" : "changed";
+  return {
+    id: r.id,
+    path: r.path,
+    title: r.title,
+    templateFor: r.template_for,
+    templateForSlug: r.template_slug ?? null,
+    draft: r.draft,
+    published: r.published,
+    publishedAt: r.published_at?.toISOString?.() ?? null,
+    updatedAt: r.updated_at?.toISOString?.() ?? r.updated_at,
+    status,
+  };
+}
+
+export function normalizePath(p: unknown): string {
+  if (typeof p !== "string") throw new HttpError(400, "Path is required");
+  let path = p.trim().toLowerCase();
+  if (!path.startsWith("/")) path = "/" + path;
+  path = path.replace(/\/+$/, "") || "/";
+  if (!/^\/([a-z0-9-]+(\/[a-z0-9-]+)*)?$/.test(path)) {
+    throw new HttpError(400, "Path may only contain lowercase letters, numbers, dashes and slashes");
+  }
+  if (/^\/(admin|api|cms-preview|_next)(\/|$)/.test(path)) throw new HttpError(400, "This path is reserved");
+  return path;
+}
+
+function validateContent(c: unknown): PageContent {
+  const content = c as PageContent;
+  if (!content || !Array.isArray(content.nodes)) throw new HttpError(400, "Invalid page content");
+  const check = (nodes: Node[]) => {
+    for (const n of nodes) {
+      if (typeof n?.id !== "string" || typeof n?.type !== "string" || typeof n?.props !== "object") {
+        throw new HttpError(400, "Invalid node in page content");
+      }
+      for (const children of Object.values(n.slots ?? {})) check(children);
+    }
+  };
+  check(content.nodes);
+  return { nodes: content.nodes, seo: content.seo ?? {} };
+}
+
+function base() {
+  return sql()`select p.*, c.slug as template_slug from cms_pages p left join cms_collections c on c.id = p.template_for`;
+}
+
+export async function listPages(): Promise<PageRecord[]> {
+  const rows = await sql()`${base()} order by p.template_for nulls first, p.path`;
+  return rows.map(rowToPage);
+}
+
+export async function getPage(id: string): Promise<PageRecord> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, "Page not found");
+  const [row] = await sql()`${base()} where p.id = ${id}`;
+  if (!row) throw new HttpError(404, "Page not found");
+  return rowToPage(row);
+}
+
+export async function createPage(input: { path: string; title: string; draft?: PageContent }): Promise<PageRecord> {
+  const path = normalizePath(input.path);
+  if (!input.title?.trim()) throw new HttpError(400, "Title is required");
+  const draft = input.draft ? validateContent(input.draft) : EMPTY;
+  try {
+    const [row] = await sql()`
+      insert into cms_pages (path, title, draft) values (${path}, ${input.title.trim()}, ${sql().json(draft as any)}) returning id`;
+    return getPage(row.id);
+  } catch (e: any) {
+    if (e?.code === "23505") throw new HttpError(409, `A page already exists at ${path}`);
+    throw e;
+  }
+}
+
+/** Create the template page for a collection (its entries render with it at basePath/slug). */
+export async function createTemplatePage(collectionSlug: string): Promise<PageRecord> {
+  const c = await getCollection(collectionSlug);
+  if (c.kind !== "collection") throw new HttpError(400, "Only collections can have a template page");
+  if (c.templatePageId) return getPage(c.templatePageId);
+  const [row] = await sql()`
+    insert into cms_pages (title, template_for, draft) values (${c.name + " template"}, ${c.id}, ${sql().json(EMPTY as any)}) returning id`;
+  return getPage(row.id);
+}
+
+export async function updatePage(id: string, patch: { path?: string; title?: string; draft?: PageContent }): Promise<PageRecord> {
+  const page = await getPage(id);
+  const path = patch.path !== undefined && !page.templateFor ? normalizePath(patch.path) : page.path;
+  const title = patch.title?.trim() || page.title;
+  const draft = patch.draft ? validateContent(patch.draft) : page.draft;
+  try {
+    await sql()`
+      update cms_pages set path = ${path}, title = ${title}, draft = ${sql().json(draft as any)}, updated_at = now()
+      where id = ${id}`;
+  } catch (e: any) {
+    if (e?.code === "23505") throw new HttpError(409, `A page already exists at ${path}`);
+    throw e;
+  }
+  return getPage(id);
+}
+
+export async function publishPage(id: string): Promise<PageRecord> {
+  await getPage(id);
+  await sql()`update cms_pages set published = draft, published_at = now(), updated_at = now() where id = ${id}`;
+  return getPage(id);
+}
+
+export async function unpublishPage(id: string): Promise<PageRecord> {
+  await getPage(id);
+  await sql()`update cms_pages set published = null, published_at = null, updated_at = now() where id = ${id}`;
+  return getPage(id);
+}
+
+export async function deletePage(id: string) {
+  await getPage(id);
+  await sql()`delete from cms_pages where id = ${id}`;
+}
+
+/** Discard draft changes and go back to the published version. */
+export async function revertPage(id: string): Promise<PageRecord> {
+  const page = await getPage(id);
+  if (!page.published) throw new HttpError(400, "This page has never been published");
+  await sql()`update cms_pages set draft = published, updated_at = now() where id = ${id}`;
+  return getPage(id);
+}
+
+/**
+ * Find what to render for a public URL path:
+ * a normal page at that path, or an entry of a collection whose basePath matches.
+ */
+export async function routePath(
+  path: string,
+  opts: { draft?: boolean } = {},
+): Promise<
+  | { kind: "page"; page: PageRecord; content: PageContent }
+  | { kind: "entry"; page: PageRecord; content: PageContent; collectionSlug: string; entryId: string }
+  | null
+> {
+  const [row] = await sql()`${base()} where p.path = ${path}`;
+  if (row) {
+    const page = rowToPage(row);
+    const content = opts.draft ? page.draft : page.published;
+    return content ? { kind: "page", page, content } : null;
+  }
+  const i = path.lastIndexOf("/");
+  if (i <= 0) return null;
+  const basePath = path.slice(0, i);
+  const slug = path.slice(i + 1);
+  const [hit] = await sql()`
+    select p.*, c.slug as template_slug, e.id as entry_id, e.published_data is not null as entry_published
+    from cms_collections c
+    join cms_pages p on p.template_for = c.id
+    join cms_entries e on e.collection_id = c.id and e.slug = ${slug}
+    where c.base_path = ${basePath} and c.source = 'admin'`;
+  if (!hit) return null;
+  if (!opts.draft && !hit.entry_published) return null;
+  const page = rowToPage(hit);
+  const content = opts.draft ? page.draft : page.published;
+  if (!content) return null;
+  return { kind: "entry", page, content, collectionSlug: hit.template_slug, entryId: hit.entry_id };
+}

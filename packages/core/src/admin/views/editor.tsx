@@ -1,0 +1,659 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  ExternalLink,
+  Laptop,
+  Monitor,
+  Redo2,
+  Search,
+  Smartphone,
+  Tablet,
+  Trash2,
+  Undo2,
+} from "lucide-react";
+import type { ComponentMeta, Node, PageContent, SeoData } from "../../shared/config";
+import { defaultProps, type ImageValue } from "../../shared/fields";
+import {
+  duplicateNode,
+  findNode,
+  insertNode,
+  moveNode,
+  newId,
+  removeNode,
+  updateProps,
+  type Location,
+} from "../../shared/tree";
+import { DRAG_NEW, type FromPreview, type ToPreview } from "../../shared/protocol";
+import { api, type Collection, type EntryRecord, type PageRecord } from "../api";
+import { FieldInput, type BindOptions } from "../fields";
+import { Button, FormField, Loading, StatusBadge, Switch, href, useAdmin } from "../ui";
+
+type Device = "desktop" | "laptop" | "tablet" | "mobile";
+const WIDTHS: Record<Device, string> = { desktop: "100%", laptop: "1280px", tablet: "768px", mobile: "390px" };
+
+export function PageEditor({ id }: { id: string }) {
+  const [page, setPage] = useState<PageRecord | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.get<PageRecord>(`pages/${id}`).then(setPage, (e) => setError(e.message));
+  }, [id]);
+  if (error) return <div className="page"><div className="notice error">{error}</div></div>;
+  if (!page) return <Loading />;
+  return <Editor initial={page} />;
+}
+
+interface History {
+  past: PageContent[];
+  present: PageContent;
+  future: PageContent[];
+  /** Typing into the same field merges into one undo step. */
+  lastKey: string | null;
+  lastAt: number;
+}
+
+function Editor({ initial }: { initial: PageRecord }) {
+  const { meta, toast, collections, user } = useAdmin();
+  const router = useRouter();
+  const readOnly = user.role === "viewer";
+  const components = useMemo(() => new Map(meta.components.map((c) => [c.name, c])), [meta.components]);
+
+  const [page, setPage] = useState(initial);
+  const [hist, setHist] = useState<History>({ past: [], present: initial.draft, future: [], lastKey: null, lastAt: 0 });
+  const content = hist.present;
+  const nodes = content.nodes;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [leftTab, setLeftTab] = useState<"add" | "layers">("add");
+  const [device, setDevice] = useState<Device>("desktop");
+  const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [resolved, setResolved] = useState<Record<string, Record<string, unknown>>>({});
+  const [ready, setReady] = useState(false);
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  /* ----- template pages: preview with a sample entry, allow binding to its fields ----- */
+  const templateCollection: Collection | undefined = page.templateForSlug
+    ? collections.find((c) => c.slug === page.templateForSlug)
+    : undefined;
+  const [sampleEntries, setSampleEntries] = useState<EntryRecord[]>([]);
+  const [sampleId, setSampleId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!page.templateForSlug) return;
+    api.get<{ entries: EntryRecord[] }>(`collections/${page.templateForSlug}/entries?limit=50`).then((r) => {
+      setSampleEntries(r.entries);
+      setSampleId((s) => s ?? r.entries[0]?.id ?? null);
+    });
+  }, [page.templateForSlug]);
+  const bind: BindOptions | undefined = templateCollection ? { fields: templateCollection.fields } : undefined;
+
+  /* ----- history ----- */
+  const commit = useCallback(
+    (next: PageContent, key: string | null = null) => {
+      if (readOnly) return;
+      setHist((h) => {
+        const now = Date.now();
+        const merge = key !== null && key === h.lastKey && now - h.lastAt < 1200;
+        return {
+          past: merge ? h.past : [...h.past.slice(-99), h.present],
+          present: next,
+          future: [],
+          lastKey: key,
+          lastAt: now,
+        };
+      });
+    },
+    [readOnly],
+  );
+  const undo = useCallback(
+    () =>
+      setHist((h) =>
+        h.past.length ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future], lastKey: null, lastAt: 0 } : h,
+      ),
+    [],
+  );
+  const redo = useCallback(
+    () =>
+      setHist((h) => (h.future.length ? { past: [...h.past, h.present], present: h.future[0], future: h.future.slice(1), lastKey: null, lastAt: 0 } : h)),
+    [],
+  );
+  const setNodes = useCallback((n: Node[], key: string | null = null) => commit({ ...content, nodes: n }, key), [commit, content]);
+
+  /* ----- autosave the draft ----- */
+  const lastSaved = useRef(JSON.stringify(initial.draft));
+  useEffect(() => {
+    if (readOnly || JSON.stringify(content) === lastSaved.current) return;
+    setSaving("saving");
+    const t = setTimeout(async () => {
+      try {
+        const saved = await api.patch<PageRecord>(`pages/${page.id}`, { draft: content });
+        lastSaved.current = JSON.stringify(content);
+        setPage(saved);
+        setSaving("saved");
+      } catch (e: any) {
+        setSaving("error");
+        toast(e.message, { error: true });
+      }
+    }, 700);
+    return () => clearTimeout(t);
+  }, [content, page.id, readOnly, toast]);
+
+  /* ----- resolve collection data for the preview ----- */
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const entry = page.templateForSlug && sampleId ? { collection: page.templateForSlug, id: sampleId } : undefined;
+      api
+        .post<Record<string, Record<string, unknown>>>("resolve", { nodes, entry })
+        .then(setResolved)
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(t);
+  }, [nodes, sampleId, page.templateForSlug]);
+
+  /* ----- talk to the preview iframe ----- */
+  const send = useCallback((msg: ToPreview) => frame.current?.contentWindow?.postMessage(msg, window.location.origin), []);
+  useEffect(() => {
+    if (ready) send({ type: "ded:tree", nodes, resolved, selectedId });
+  }, [ready, nodes, resolved, selectedId, send]);
+
+  const canPlace = useCallback(
+    (type: string, to: Location): string | null => {
+      const c = components.get(type);
+      if (!c) return "Unknown component";
+      if (to.parentId === null) return c.allowIn.root ? null : `${c.label} can't be placed directly on the page`;
+      if (!c.allowIn.slots) return `${c.label} can only be placed directly on the page`;
+      const parent = findNode(nodes, to.parentId)?.node;
+      const slotDef = parent && to.slot ? components.get(parent.type)?.slots[to.slot] : undefined;
+      if (slotDef?.allow && !slotDef.allow.includes(type)) {
+        return `${c.label} isn't allowed in ${components.get(parent!.type)?.label ?? "this section"}`;
+      }
+      return null;
+    },
+    [components, nodes],
+  );
+
+  const createNode = useCallback(
+    (type: string): Node => {
+      const c = components.get(type)!;
+      const slots = Object.keys(c.slots);
+      return {
+        id: newId(),
+        type,
+        props: { ...defaultProps(c.fields), ...structuredClone(c.examples[0]?.props ?? {}) },
+        ...(slots.length ? { slots: Object.fromEntries(slots.map((s) => [s, []])) } : {}),
+      };
+    },
+    [components],
+  );
+
+  const addComponent = useCallback(
+    (type: string, to?: Location) => {
+      if (readOnly) return;
+      let target = to;
+      if (!target) {
+        const sel = selectedId ? findNode(nodes, selectedId) : null;
+        target = sel ? { ...sel.loc, index: sel.loc.index + 1 } : { parentId: null, slot: null, index: nodes.length };
+      }
+      const problem = canPlace(type, target);
+      if (problem) return toast(problem, { error: true });
+      const node = createNode(type);
+      setNodes(insertNode(nodes, node, target));
+      setSelectedId(node.id);
+    },
+    [readOnly, selectedId, nodes, canPlace, toast, createNode, setNodes],
+  );
+
+  const remove = useCallback(
+    (id: string) => {
+      const prev = nodes;
+      setNodes(removeNode(nodes, id));
+      setSelectedId(null);
+      toast("Component removed", { action: { label: "Undo", run: () => commit({ ...content, nodes: prev }) } });
+    },
+    [nodes, setNodes, toast, commit, content],
+  );
+
+  const duplicate = useCallback(
+    (id: string) => {
+      const r = duplicateNode(nodes, id);
+      setNodes(r.nodes);
+      setSelectedId(r.newId);
+    },
+    [nodes, setNodes],
+  );
+
+  const shift = useCallback(
+    (id: string, d: -1 | 1) => {
+      const hit = findNode(nodes, id);
+      if (!hit) return;
+      const index = hit.loc.index + (d === 1 ? 2 : -1);
+      if (index < 0) return;
+      setNodes(moveNode(nodes, id, { ...hit.loc, index }));
+    },
+    [nodes, setNodes],
+  );
+
+  const onKey = useCallback(
+    (key: string, meta: boolean, shiftKey: boolean) => {
+      if (readOnly) return;
+      if (meta && key.toLowerCase() === "z") return shiftKey ? redo() : undo();
+      if (meta && key.toLowerCase() === "y") return redo();
+      if (meta && key.toLowerCase() === "d" && selectedId) return duplicate(selectedId);
+      if ((key === "Delete" || key === "Backspace") && selectedId) return remove(selectedId);
+      if (key === "Escape") return setSelectedId(null);
+    },
+    [readOnly, undo, redo, duplicate, remove, selectedId],
+  );
+
+  useEffect(() => {
+    const onMsg = (e: MessageEvent<FromPreview>) => {
+      if (e.origin !== window.location.origin || e.source !== frame.current?.contentWindow) return;
+      const msg = e.data;
+      if (msg.type === "ded:ready") setReady(true);
+      else if (msg.type === "ded:select") {
+        setSelectedId(msg.id);
+      } else if (msg.type === "ded:drop") {
+        if (msg.item.kind === "new") addComponent(msg.item.component, msg.to);
+        else {
+          const moving = findNode(nodes, msg.item.id)?.node;
+          if (!moving) return;
+          const problem = canPlace(moving.type, msg.to);
+          if (problem) return toast(problem, { error: true });
+          setNodes(moveNode(nodes, msg.item.id, msg.to));
+        }
+      } else if (msg.type === "ded:key") onKey(msg.key, msg.meta, msg.shift);
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [addComponent, nodes, canPlace, toast, setNodes, onKey]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
+      if ((e.metaKey || e.ctrlKey) && ["z", "y", "d"].includes(e.key.toLowerCase())) e.preventDefault();
+      onKey(e.key, e.metaKey || e.ctrlKey, e.shiftKey);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onKey]);
+
+  /* ----- publish ----- */
+  const [publishing, setPublishing] = useState(false);
+  const publish = async () => {
+    setPublishing(true);
+    try {
+      await api.patch(`pages/${page.id}`, { draft: content });
+      setPage(await api.post<PageRecord>(`pages/${page.id}/publish`));
+      setSaving("saved");
+      toast("Published");
+    } catch (e: any) {
+      toast(e.message, { error: true });
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const selected = selectedId ? findNode(nodes, selectedId)?.node ?? null : null;
+  const selectedMeta = selected ? components.get(selected.type) : undefined;
+  const liveUrl = page.path ?? (templateCollection?.basePath && sampleEntries.find((e) => e.id === sampleId)?.slug ? `${templateCollection.basePath}/${sampleEntries.find((e) => e.id === sampleId)!.slug}` : null);
+
+  return (
+    <div className="editor">
+      <header className="editor-top">
+        <Button variant="ghost" icon onClick={() => router.push(href("pages"))} aria-label="Back to pages">
+          <ArrowLeft />
+        </Button>
+        <div style={{ minWidth: 0 }}>
+          <div className="title">{page.title}</div>
+          <div className="xs muted">{page.path ?? `Template for ${templateCollection?.name ?? "collection"}`}</div>
+        </div>
+        <StatusBadge status={saving === "saving" ? "changed" : page.status} />
+        <span className="xs muted" aria-live="polite">
+          {saving === "saving" ? "Saving…" : saving === "saved" ? "Draft saved" : saving === "error" ? "Not saved" : ""}
+        </span>
+        <span className="spacer" />
+        {templateCollection && (
+          <label className="row small">
+            Preview with
+            <select className="select" style={{ width: 200 }} value={sampleId ?? ""} onChange={(e) => setSampleId(e.target.value || null)}>
+              {sampleEntries.length === 0 && <option value="">No entries yet</option>}
+              {sampleEntries.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {String((templateCollection.titleField && e.data[templateCollection.titleField]) || e.slug || e.id.slice(0, 8))}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="seg" role="group" aria-label="Preview width">
+          {(
+            [
+              ["desktop", Monitor],
+              ["laptop", Laptop],
+              ["tablet", Tablet],
+              ["mobile", Smartphone],
+            ] as const
+          ).map(([d, Icon]) => (
+            <button key={d} aria-pressed={device === d} aria-label={d} title={d} onClick={() => setDevice(d)}>
+              <Icon />
+            </button>
+          ))}
+        </div>
+        <Button variant="ghost" icon onClick={undo} disabled={!hist.past.length || readOnly} aria-label="Undo" title="Undo (Ctrl/Cmd+Z)">
+          <Undo2 />
+        </Button>
+        <Button variant="ghost" icon onClick={redo} disabled={!hist.future.length || readOnly} aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)">
+          <Redo2 />
+        </Button>
+        {liveUrl && page.published && (
+          <a className="btn btn-ghost" href={liveUrl} target="_blank" rel="noreferrer">
+            <ExternalLink /> View live
+          </a>
+        )}
+        {!readOnly && (
+          <Button variant="primary" onClick={publish} disabled={publishing || page.status === "published"}>
+            {publishing ? "Publishing…" : page.status === "published" ? "Published" : "Publish"}
+          </Button>
+        )}
+      </header>
+      <div className="editor-body">
+        <aside className="panel left" aria-label="Components">
+          <div className="panel-tabs" role="tablist">
+            <button className="panel-tab" role="tab" aria-selected={leftTab === "add"} onClick={() => setLeftTab("add")}>
+              Add
+            </button>
+            <button className="panel-tab" role="tab" aria-selected={leftTab === "layers"} onClick={() => setLeftTab("layers")}>
+              Layers
+            </button>
+          </div>
+          {leftTab === "add" ? (
+            <Gallery components={meta.components} onAdd={(t) => addComponent(t)} disabled={readOnly} />
+          ) : (
+            <div className="panel-scroll">
+              <Layers
+                nodes={nodes}
+                components={components}
+                selectedId={selectedId}
+                onSelect={(nid) => {
+                  setSelectedId(nid);
+                  send({ type: "ded:select", id: nid });
+                }}
+                onShift={shift}
+                onDuplicate={duplicate}
+                onRemove={remove}
+                readOnly={readOnly}
+              />
+              {nodes.length === 0 && <p className="small muted">The page is empty. Add components from the Add tab.</p>}
+            </div>
+          )}
+        </aside>
+        <div className="canvas">
+          <iframe ref={frame} src="/cms-preview" title="Page preview" style={{ width: WIDTHS[device] }} />
+        </div>
+        <aside className="panel right" aria-label="Properties">
+          {selected && selectedMeta ? (
+            <>
+              <div className="card-header" style={{ padding: "10px 12px" }}>
+                <div style={{ minWidth: 0 }}>
+                  <h2 style={{ fontSize: 14 }}>{selectedMeta.label}</h2>
+                  {selectedMeta.description && <p className="xs muted">{selectedMeta.description}</p>}
+                </div>
+                <div className="row" style={{ gap: 2 }}>
+                  <Button size="sm" variant="ghost" icon aria-label="Duplicate" title="Duplicate (Ctrl/Cmd+D)" onClick={() => duplicate(selected.id)} disabled={readOnly}>
+                    <Copy />
+                  </Button>
+                  <Button size="sm" variant="ghost" icon aria-label="Delete" title="Delete (Del)" onClick={() => remove(selected.id)} disabled={readOnly}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              </div>
+              <fieldset className="panel-scroll" disabled={readOnly} style={{ border: 0, margin: 0 }}>
+                {Object.entries(selectedMeta.fields).map(([key, field]) => (
+                  <FieldInput
+                    key={`${selected.id}:${key}`}
+                    name={key}
+                    field={field}
+                    value={selected.props[key]}
+                    bind={bind}
+                    onChange={(v) => setNodes(updateProps(nodes, selected.id, { [key]: v }), `${selected.id}:${key}`)}
+                  />
+                ))}
+                {Object.keys(selectedMeta.fields).length === 0 && <p className="small muted">This component has no settings.</p>}
+              </fieldset>
+            </>
+          ) : selected ? (
+            <div className="panel-scroll">
+              <div className="notice">This component no longer exists in the code. You can delete it.</div>
+              <Button variant="danger" onClick={() => remove(selected.id)}>
+                <Trash2 /> Delete
+              </Button>
+            </div>
+          ) : (
+            <PageSettings
+              page={page}
+              seo={content.seo}
+              readOnly={readOnly}
+              onSeo={(seo) => commit({ ...content, seo }, "seo")}
+              onPage={setPage}
+            />
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Gallery: Storybook-like previews of every component ---------- */
+
+function Gallery({ components, onAdd, disabled }: { components: ComponentMeta[]; onAdd: (type: string) => void; disabled: boolean }) {
+  const [q, setQ] = useState("");
+  const filtered = components.filter((c) =>
+    [c.label, c.name, c.category, c.description ?? ""].join(" ").toLowerCase().includes(q.trim().toLowerCase()),
+  );
+  const groups = new Map<string, ComponentMeta[]>();
+  for (const c of filtered) groups.set(c.category, [...(groups.get(c.category) ?? []), c]);
+  return (
+    <div className="panel-scroll">
+      <div className="row" style={{ position: "relative" }}>
+        <Search size={14} style={{ position: "absolute", left: 10, color: "var(--text-muted)" }} />
+        <input className="input" style={{ paddingLeft: 30 }} placeholder="Search components" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search components" />
+      </div>
+      <p className="xs muted">Drag onto the page, or click to add below the selected component.</p>
+      {[...groups].map(([cat, list]) => (
+        <div className="gallery-group" key={cat}>
+          <h3>{cat}</h3>
+          {list.map((c) => (
+            <button
+              key={c.name}
+              className="gallery-item"
+              draggable={!disabled}
+              disabled={disabled}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(DRAG_NEW, c.name);
+                e.dataTransfer.effectAllowed = "copy";
+              }}
+              onClick={() => onAdd(c.name)}
+              title={c.description}
+            >
+              <div className="gallery-thumb" aria-hidden>
+                <iframe src={`/cms-preview?component=${encodeURIComponent(c.name)}&example=0`} loading="lazy" tabIndex={-1} title="" />
+              </div>
+              <div className="gallery-meta">
+                <strong>{c.label}</strong>
+                {c.description && <span className="xs muted">{c.description}</span>}
+                {c.examples.length > 1 && <span className="xs muted">{c.examples.length} variants</span>}
+              </div>
+            </button>
+          ))}
+        </div>
+      ))}
+      {filtered.length === 0 && <p className="small muted">No components match “{q}”.</p>}
+    </div>
+  );
+}
+
+/* ---------- Layers: the page as a tree ---------- */
+
+function Layers(props: {
+  nodes: Node[];
+  components: Map<string, ComponentMeta>;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onShift: (id: string, d: -1 | 1) => void;
+  onDuplicate: (id: string) => void;
+  onRemove: (id: string) => void;
+  readOnly: boolean;
+}) {
+  const { nodes, components, selectedId } = props;
+  return (
+    <ul className="layers" role="tree">
+      {nodes.map((n, i) => {
+        const c = components.get(n.type);
+        return (
+          <li key={n.id} role="treeitem" aria-selected={selectedId === n.id}>
+            <div className="layer" aria-selected={selectedId === n.id} onClick={() => props.onSelect(n.id)}>
+              <span className="name">{c?.label ?? n.type}</span>
+              {!props.readOnly && (
+                <span className="actions" onClick={(e) => e.stopPropagation()}>
+                  <button aria-label="Move up" disabled={i === 0} onClick={() => props.onShift(n.id, -1)}>
+                    <ChevronUp />
+                  </button>
+                  <button aria-label="Move down" disabled={i === nodes.length - 1} onClick={() => props.onShift(n.id, 1)}>
+                    <ChevronDown />
+                  </button>
+                  <button aria-label="Duplicate" onClick={() => props.onDuplicate(n.id)}>
+                    <Copy />
+                  </button>
+                  <button aria-label="Delete" onClick={() => props.onRemove(n.id)}>
+                    <Trash2 />
+                  </button>
+                </span>
+              )}
+            </div>
+            {c &&
+              Object.entries(c.slots).map(([slot, def]) => (
+                <div key={slot} style={{ paddingLeft: 12 }}>
+                  <div className="slot-label">{def.label ?? slot}</div>
+                  <Layers {...props} nodes={n.slots?.[slot] ?? []} />
+                </div>
+              ))}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* ---------- Page settings (shown when nothing is selected) ---------- */
+
+function PageSettings({
+  page,
+  seo,
+  readOnly,
+  onSeo,
+  onPage,
+}: {
+  page: PageRecord;
+  seo: SeoData;
+  readOnly: boolean;
+  onSeo: (s: SeoData) => void;
+  onPage: (p: PageRecord) => void;
+}) {
+  const { toast } = useAdmin();
+  const router = useRouter();
+  const [title, setTitle] = useState(page.title);
+  const [path, setPath] = useState(page.path ?? "");
+  const saveMeta = async () => {
+    try {
+      onPage(await api.patch<PageRecord>(`pages/${page.id}`, page.templateFor ? { title } : { title, path }));
+      toast("Page settings saved");
+    } catch (e: any) {
+      toast(e.message, { error: true });
+    }
+  };
+  const action = async (what: "unpublish" | "revert") => {
+    try {
+      const p = await api.post<PageRecord>(`pages/${page.id}/${what}`);
+      onPage(p);
+      if (what === "revert") window.location.reload();
+      else toast("Unpublished");
+    } catch (e: any) {
+      toast(e.message, { error: true });
+    }
+  };
+  return (
+    <fieldset className="panel-scroll" disabled={readOnly} style={{ border: 0, margin: 0 }}>
+      <h2 style={{ fontSize: 14 }}>Page settings</h2>
+      <p className="xs muted">Select a component on the page to edit it.</p>
+      <FormField label="Title" htmlFor="ps-title">
+        <input id="ps-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </FormField>
+      {!page.templateFor && (
+        <FormField label="URL path" htmlFor="ps-path">
+          <input id="ps-path" className="input" value={path} onChange={(e) => setPath(e.target.value)} />
+        </FormField>
+      )}
+      <div>
+        <Button size="sm" onClick={saveMeta} disabled={title === page.title && path === (page.path ?? "")}>
+          Save title and path
+        </Button>
+      </div>
+      <hr style={{ border: 0, borderTop: "1px solid var(--border)", width: "100%" }} />
+      <h2 style={{ fontSize: 14 }}>SEO</h2>
+      <FieldInput
+        name="seoTitle"
+        field={{ type: "text", label: "Search title", description: page.templateFor ? "Leave empty to use the entry's title." : "Leave empty to use the page title." }}
+        value={seo.title ?? ""}
+        onChange={(v) => onSeo({ ...seo, title: v as string })}
+      />
+      <FieldInput
+        name="seoDescription"
+        field={{ type: "textarea", label: "Search description", description: "Around 150 characters works best." }}
+        value={seo.description ?? ""}
+        onChange={(v) => onSeo({ ...seo, description: v as string })}
+      />
+      <FieldInput
+        name="seoImage"
+        field={{ type: "image", label: "Share image" }}
+        value={seo.image ?? null}
+        onChange={(v) => onSeo({ ...seo, image: v ? { id: (v as ImageValue).id, url: (v as ImageValue).url } : null })}
+      />
+      <label className="row small">
+        <Switch checked={!!seo.noIndex} onChange={(b) => onSeo({ ...seo, noIndex: b })} label="Hide from search engines" />
+        Hide from search engines
+      </label>
+      <hr style={{ border: 0, borderTop: "1px solid var(--border)", width: "100%" }} />
+      <div className="stack" style={{ gap: 8 }}>
+        {page.status === "changed" && (
+          <Button size="sm" onClick={() => action("revert")}>
+            Discard changes since last publish
+          </Button>
+        )}
+        {page.published && (
+          <Button size="sm" onClick={() => action("unpublish")}>
+            Unpublish
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="danger"
+          onClick={async () => {
+            if (!window.confirm(`Delete “${page.title}”? This cannot be undone.`)) return;
+            try {
+              await api.del(`pages/${page.id}`);
+              router.push(href("pages"));
+            } catch (e: any) {
+              toast(e.message, { error: true });
+            }
+          }}
+        >
+          <Trash2 /> Delete page
+        </Button>
+      </div>
+    </fieldset>
+  );
+}

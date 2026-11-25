@@ -1,0 +1,48 @@
+# Development: `docker compose up`, then open http://localhost:3000/admin
+# Source code is mounted, so edits hot-reload.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ded
+      POSTGRES_PASSWORD: ded
+      POSTGRES_DB: ded
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ded -d ded"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      target: dev
+    environment:
+      DATABASE_URL: postgres://ded:ded@db:5432/ded
+      MEDIA_DIR: /app/uploads
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      # Keep the container's node_modules separate from the host's.
+      - node-modules:/app/node_modules
+      - core-modules:/app/packages/core/node_modules
+      - example-modules:/app/apps/example/node_modules
+      - next-cache:/app/apps/example/.next
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  node-modules:
+  core-modules:
+  example-modules:
+  next-cache:
+  uploads:

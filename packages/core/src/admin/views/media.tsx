@@ -1,0 +1,87 @@
+"use client";
+
+import { useState } from "react";
+import { FileIcon, Trash2 } from "lucide-react";
+import { api, type MediaRecord } from "../api";
+import { UploadZone } from "../fields";
+import { Button, FormField, Loading, PageHeader, useAdmin, useLoad } from "../ui";
+
+export function MediaLibrary() {
+  const { user, toast } = useAdmin();
+  const { data, reload, setData } = useLoad(() => api.get<MediaRecord[]>("media"), []);
+  const [selected, setSelected] = useState<MediaRecord | null>(null);
+  const [alt, setAlt] = useState("");
+  const canEdit = user.role !== "viewer";
+  const pick = (m: MediaRecord) => {
+    setSelected(m);
+    setAlt(m.alt);
+  };
+  return (
+    <div className="page">
+      <PageHeader title="Media" />
+      {canEdit && <UploadZone onUploaded={(m) => setData([m, ...(data ?? [])])} />}
+      {!data ? (
+        <Loading />
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: selected ? "1fr 280px" : "1fr", gap: 24, alignItems: "start" }}>
+          <div className="media-grid">
+            {data.map((m) => (
+              <button key={m.id} className="media-tile" aria-pressed={selected?.id === m.id} onClick={() => pick(m)}>
+                <div className="img" style={m.mime.startsWith("image/") ? { backgroundImage: `url("${m.url}")` } : undefined}>
+                  {!m.mime.startsWith("image/") && <FileIcon />}
+                </div>
+                <div className="meta">{m.filename}</div>
+              </button>
+            ))}
+            {data.length === 0 && <p className="muted">No files yet.</p>}
+          </div>
+          {selected && (
+            <aside className="card card-body stack" style={{ position: "sticky", top: 24 }}>
+              {selected.mime.startsWith("image/") && <img src={selected.url} alt={selected.alt} style={{ width: "100%", borderRadius: 6 }} />}
+              <div className="small">
+                <strong style={{ wordBreak: "break-all" }}>{selected.filename}</strong>
+                <div className="muted xs">
+                  {selected.width && selected.height ? `${selected.width} × ${selected.height} · ` : ""}
+                  {(selected.size / 1024).toFixed(0)} KB
+                </div>
+              </div>
+              <FormField label="Alt text" htmlFor="m-alt" help="Describe the image for screen readers and search engines.">
+                <textarea id="m-alt" className="textarea" style={{ minHeight: 64 }} value={alt} disabled={!canEdit} onChange={(e) => setAlt(e.target.value)} />
+              </FormField>
+              {canEdit && (
+                <>
+                  <Button
+                    variant="primary"
+                    disabled={alt === selected.alt}
+                    onClick={async () => {
+                      const m = await api.patch<MediaRecord>(`media/${selected.id}`, { alt });
+                      setSelected(m);
+                      setData(data.map((x) => (x.id === m.id ? m : x)));
+                      toast("Saved");
+                    }}
+                  >
+                    Save
+                  </Button>
+                  <a className="btn" href={selected.url} target="_blank" rel="noreferrer">
+                    Open file
+                  </a>
+                  <Button
+                    variant="danger"
+                    onClick={async () => {
+                      if (!window.confirm("Delete this file? Pages that use it will show an empty image.")) return;
+                      await api.del(`media/${selected.id}`);
+                      setSelected(null);
+                      reload();
+                    }}
+                  >
+                    <Trash2 /> Delete
+                  </Button>
+                </>
+              )}
+            </aside>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

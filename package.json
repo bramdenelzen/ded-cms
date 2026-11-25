@@ -1,0 +1,12 @@
+{
+  "name": "ded-cms",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --filter example dev",
+    "build": "pnpm --filter example build",
+    "start": "pnpm --filter example start",
+    "typecheck": "pnpm -r typecheck",
+    "seed": "pnpm --filter example seed"
+  }
+}

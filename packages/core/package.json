@@ -1,0 +1,38 @@
+{
+  "name": "@ded-cms/core",
+  "version": "0.1.0",
+  "description": "ded-cms: a Next.js native CMS where developers ship components and marketers build pages and collections.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server/index.tsx",
+    "./render": "./src/render/index.tsx",
+    "./admin": "./src/admin/index.tsx",
+    "./preview": "./src/preview/index.tsx",
+    "./admin.css": "./src/admin/admin.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "next": ">=15",
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "lucide-react": "^1.80.0",
+    "postgres": "^4.1.1",
+    "react-markdown": "^10.1.0",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  }
+}

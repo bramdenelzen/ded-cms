@@ -1,0 +1,7 @@
+node_modules
+.next
+.env
+uploads
+*.tsbuildinfo
+.DS_Store
+next-env.d.ts
