@@ -1,0 +1,65 @@
+# ded-cms
+
+A Next.js native CMS where **developers ship React components** and **content marketers build pages, collections and globals** in a visual drag-and-drop editor.
+
+- Visual page editor with a live preview of the real site, drag and drop, undo/redo and device widths
+- Component gallery with rendered previews (Storybook-style examples)
+- Marketer-defined collections and globals, with a field builder. Fields can only be deleted when nothing uses them.
+- Collection entries can get their own pages (`/blog/my-post`) with a template marketers design themselves
+- Draft and publish for pages and entries, media library, SEO settings, roles (admin, editor, viewer)
+- White-label admin panel driven by design tokens
+- Postgres, everything runs in Docker
+
+## Quick start (Docker)
+
+```bash
+docker compose up          # Postgres + the example site with hot reload
+```
+
+Open http://localhost:3000/admin and create the first admin account, or load demo content:
+
+```bash
+docker compose exec app pnpm seed   # admin@example.com / admin12345
+```
+
+Production-like build:
+
+```bash
+POSTGRES_PASSWORD=something-long docker compose -f docker-compose.prod.yml up --build
+```
+
+## Quick start (without Docker for the app)
+
+```bash
+docker compose up db -d
+cp .env.example apps/example/.env
+pnpm install
+pnpm dev
+pnpm seed
+```
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `packages/core` | `@ded-cms/core`: the CMS (server API, admin panel, editor, renderer). Shared by every client. |
+| `packages/core/AGENTS.md` | **How to write components.** The contract for developers and AI agents. |
+| `apps/example` | An example client site. Copy it to start a new client. |
+| `docs/architecture.md` | How the pieces fit together and why. |
+| `Dockerfile`, `docker-compose*.yml` | Development and production containers. |
+
+## A new client
+
+1. Copy `apps/example` (or turn it into a template repo).
+2. Replace the components in `src/components/cms` with the client's own, following `packages/core/AGENTS.md`.
+3. Set the white-label options in `cms.config.ts`.
+4. Deploy. New components ship with a normal deploy; content and schemas stay in the client's database.
+
+## Scripts
+
+| Command | Does |
+| --- | --- |
+| `pnpm dev` | Example app in development mode |
+| `pnpm build` / `pnpm start` | Production build and server |
+| `pnpm typecheck` | Type-check every package |
+| `pnpm seed` | Demo content through the API (app must be running) |
