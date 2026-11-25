@@ -1,6 +1,7 @@
 import { defineComponent, f } from "@ded-cms/core";
+import { Hero } from "./component";
 
-export const Hero = defineComponent({
+export const hero = defineComponent({
   name: "hero",
   label: "Hero",
   category: "Headers",
@@ -47,29 +48,5 @@ export const Hero = defineComponent({
       },
     },
   ],
-  render: ({ title, subtitle, image, primary, secondary, align, theme }) => (
-    <section className={`hero ${theme} ${align === "center" ? "center" : ""}`}>
-      <div className={`container hero-inner${image && align !== "center" ? " with-image" : ""}`}>
-        <div>
-          <h1>{title}</h1>
-          {subtitle && <p className="lead">{subtitle}</p>}
-          {(primary?.href || secondary?.href) && (
-            <div className="hero-actions">
-              {primary?.href && (
-                <a className="button" href={primary.href} target={primary.newTab ? "_blank" : undefined}>
-                  {primary.label}
-                </a>
-              )}
-              {secondary?.href && (
-                <a className="button secondary" href={secondary.href} target={secondary.newTab ? "_blank" : undefined}>
-                  {secondary.label}
-                </a>
-              )}
-            </div>
-          )}
-        </div>
-        {image && <img src={image.url} alt={image.alt} width={image.width ?? undefined} height={image.height ?? undefined} />}
-      </div>
-    </section>
-  ),
+  render: Hero,
 });

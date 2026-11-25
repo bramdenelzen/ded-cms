@@ -1,10 +1,23 @@
-import { Hero } from "./hero";
-import { Section, Columns } from "./layout";
-import { Text, Picture, Features, CallToAction, Faq } from "./content";
-import { PostList, PostHeader, PostBody } from "./blog";
-
 /**
  * Every component marketers can use on this site.
- * Add a new component: create it with defineComponent, then add it here.
+ *
+ * Each component lives in its own folder:
+ *   component.tsx       the React component (no CMS code)
+ *   styles.module.css   its styles (CSS Modules)
+ *   definition.ts       the link to the CMS: name, fields, slots and preview examples
+ *
+ * To add one, create the folder and add its definition below.
  */
-export const components = [Hero, Section, Columns, Text, Picture, Features, CallToAction, Faq, PostList, PostHeader, PostBody];
+import { hero } from "./hero/definition";
+import { section } from "./section/definition";
+import { columns } from "./columns/definition";
+import { text } from "./text/definition";
+import { picture } from "./picture/definition";
+import { features } from "./features/definition";
+import { cta } from "./cta/definition";
+import { faq } from "./faq/definition";
+import { postList } from "./post-list/definition";
+import { postHeader } from "./post-header/definition";
+import { postBody } from "./post-body/definition";
+
+export const components = [hero, section, columns, text, picture, features, cta, faq, postList, postHeader, postBody];

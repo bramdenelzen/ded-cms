@@ -10,16 +10,61 @@ This file is the contract for writing code in a client project that uses `@ded-c
 2. **Components must be isomorphic.** They render in Server Components (live site) and in a Client Component (editor canvas). Do not use `async` components, `server-only` modules, database calls, `fs`, `cookies()`/`headers()`, or browser-only APIs during render. Hooks are fine only if the file has `"use client"`; prefer plain components.
 3. **Every field may be empty.** Marketers can leave optional fields blank and add components before filling them. Render something sensible (or nothing) for `""`, `null` and `[]`.
 4. **Do not hardcode marketer data.** Collection schemas belong to marketers. A component that shows collection entries must treat every `entry.data` field as optional and unknown.
-5. **Register every component** in the project's component list (`src/components/cms/index.ts` in the example app), or it will not appear in the editor.
+5. **One folder per component, one job per file**: `component.tsx` (React), `styles.module.css` (CSS Modules), `definition.ts` (CMS link only). Register every definition in `src/components/cms/index.ts`, or it will not appear in the editor.
 6. **Give every component at least one example.** Examples are the previews marketers pick from in the gallery, like Storybook stories. The first example is also used as the initial content when a component is dropped on a page.
 
 ## Anatomy of a component
 
-```tsx
-import { defineComponent, f } from "@ded-cms/core";
-import { RichText } from "@ded-cms/core/render";
+Every component is a folder with three files, each with one job:
 
-export const Quote = defineComponent({
+```
+src/components/cms/quote/
+  component.tsx       the React component: markup only, no CMS code
+  styles.module.css   its styles (CSS Modules)
+  definition.ts       the link to the CMS: name, fields, slots, preview examples
+```
+
+**component.tsx** is a plain React component with its own props type. It may import types such as `ImageValue` from `@ded-cms/core` and the `RichText` helper from `@ded-cms/core/render`, nothing else from the CMS.
+
+```tsx
+import type { ImageValue } from "@ded-cms/core";
+import styles from "./styles.module.css";
+
+export interface QuoteProps {
+  text: string;
+  author: string;
+  photo: ImageValue | null;
+  tone: "light" | "dark";
+}
+
+export function Quote({ text, author, photo, tone }: QuoteProps) {
+  return (
+    <figure className={`${styles.quote} ${styles[tone]}`}>
+      <blockquote>{text}</blockquote>
+      {author && <figcaption className={styles.author}>{author}</figcaption>}
+      {photo && <img className={styles.photo} src={photo.url} alt={photo.alt} />}
+    </figure>
+  );
+}
+```
+
+**styles.module.css** holds every style of the component. Use the site's CSS variables (`var(--ink)`, `var(--muted)`…) and the shared primitives `.container` and `.button` from the global stylesheet; nothing component-specific goes in the global CSS.
+
+```css
+.quote { padding: 48px 0; }
+.light { background: var(--paper); }
+.dark { background: var(--ink); color: #fff; }
+.author { color: var(--muted); }
+.photo { border-radius: 50%; width: 48px; }
+```
+
+**definition.ts** contains no markup and no styling. It only tells the CMS how marketers configure the component:
+
+```ts
+import { defineComponent, f } from "@ded-cms/core";
+import { Quote } from "./component";
+
+export const quote = defineComponent({
   name: "quote",                 // kebab-case, unique, never changes
   label: "Quote",                // shown in the editor
   category: "Content",           // gallery group
@@ -40,17 +85,13 @@ export const Quote = defineComponent({
     { name: "Light", props: { text: "It just works.", author: "Sam, Marketing" } },
     { name: "Dark", props: { text: "We ship pages in minutes now.", tone: "dark" } },
   ],
-  render: ({ text, author, photo, tone }) => (
-    <figure className={`quote ${tone}`}>
-      <blockquote>{text}</blockquote>
-      {author && <figcaption>{author}</figcaption>}
-      {photo && <img src={photo.url} alt={photo.alt} />}
-    </figure>
-  ),
+  render: Quote,
 });
 ```
 
-Then add `Quote` to the exported `components` array. Props are fully typed from `fields`: `tone` is `"light" | "dark"`, `photo` is `ImageValue | null`.
+Finally, add `quote` to the `components` array in `src/components/cms/index.ts`.
+
+TypeScript checks that the component's props match the fields: if `tone` offered a `"blue"` option that `QuoteProps` doesn't accept, or a field were a `number` where the component expects a `string`, `render: Quote` fails to compile. Field keys map one-to-one to prop names.
 
 ## Field types
 
@@ -78,26 +119,38 @@ type Post = { title?: string; excerpt?: string; cover?: ImageValue | null };
 (posts as Entry<Post>[]).map((p) => p.data.title ?? "Untitled");
 ```
 
-Sample `Entry[]` objects can go straight into `examples` so the gallery shows a realistic preview.
+Sample `Entry[]` objects can go straight into `examples` so the gallery shows a realistic preview (see `post-list/definition.ts`).
 
 ## Slots: components inside components
 
+A slot is an area where marketers drop other components. Each slot arrives as a `ReactNode` prop with the slot's name:
+
 ```tsx
-export const Section = defineComponent({
+// section/component.tsx
+export interface SectionProps {
+  background: "white" | "soft";
+  content: ReactNode;          // the "content" slot
+}
+export function Section({ background, content }: SectionProps) {
+  return <section className={styles[background]}>{content}</section>;
+}
+
+// section/definition.ts
+export const section = defineComponent({
   name: "section",
   fields: { background: f.select({ options: [/* … */] }) },
   slots: { content: { label: "Content" } },
   // Optional: restrict what may go in a slot
-  // slots: { content: { allow: ["text", "picture"] } },
-  render: ({ background, slots }) => <section className={background}>{slots.content}</section>,
+  // slots: { content: { label: "Content", allow: ["text", "picture"] } },
+  render: Section,
 });
 ```
 
-Place `slots.<name>` anywhere in your markup. `allowIn: { root: false }` means "only inside slots", `allowIn: { slots: false }` means "only directly on the page".
+A slot and a field can't share a name. `allowIn: { root: false }` means "only inside slots", `allowIn: { slots: false }` means "only directly on the page".
 
 ## Template pages (collection entries with their own URL)
 
-When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. In a template, the marketer can switch any text, image, date, number or link field to **Use entry field**. The prop then receives the entry's value. Components need nothing special for this; just make sure the fields an article layout needs exist (see `post-header` in the example app).
+When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. In a template, the marketer can switch any text, image, date, number or link field to **Use entry field**. The prop then receives the entry's value. Components need nothing special for this; just make sure the fields an article layout needs exist (see `post-header/` in the example app).
 
 ## Collections defined in code
 
@@ -157,6 +210,7 @@ Only these four tokens are themable, so contrast and layout stay predictable. Al
 
 ## Checklist before you finish a component
 
+- [ ] Folder with `component.tsx`, `styles.module.css` and `definition.ts`; no markup or styles in the definition
 - [ ] `name` is kebab-case, unique and final
 - [ ] Every field has a sensible empty state
 - [ ] At least one example with realistic content

@@ -1,9 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import Markdown from "react-markdown";
-import type { ComponentDefinition, Node } from "../shared/config";
+import type { AnyComponentDefinition, Node } from "../shared/config";
 import { defaultValue, type Field, type FieldMap } from "../shared/fields";
 
-type AnyComponent = ComponentDefinition<any, any>;
+type AnyComponent = AnyComponentDefinition;
 
 function isBind(v: unknown) {
   return !!v && typeof v === "object" && "$bind" in (v as object);
@@ -69,7 +69,7 @@ export function RenderNodes({ nodes, components, edit }: RenderNodesProps) {
         slots[slotName] = edit ? edit.wrapSlot(node, slotName, rendered, children.length === 0) : rendered;
       }
       const C = def.render as (p: any) => ReactNode;
-      const element = <C {...prepareProps(def, node.props)} slots={slots} />;
+      const element = <C {...prepareProps(def, node.props)} {...slots} />;
       return <Fragment key={node.id}>{edit ? edit.wrapNode(node, element) : element}</Fragment>;
     });
   const out = renderList(nodes);

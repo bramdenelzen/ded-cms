@@ -1,0 +1,37 @@
+.posts {
+  display: grid;
+  gap: 32px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.list {
+  grid-template-columns: 1fr;
+}
+.card {
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.thumb {
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  background: var(--soft) center / cover no-repeat;
+}
+.date {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.title {
+  margin: 0;
+}
+.card:hover .title {
+  text-decoration: underline;
+}
+.excerpt {
+  color: var(--muted);
+  margin: 0;
+}
+.empty {
+  font-size: 1.2rem;
+  color: var(--muted);
+}

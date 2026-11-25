@@ -1,0 +1,11 @@
+.columns {
+  display: grid;
+  gap: 40px;
+  grid-template-columns: var(--cols, 1fr 1fr);
+  align-items: start;
+}
+@media (max-width: 800px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,16 @@
+.faq {
+  max-width: 720px;
+}
+.item {
+  border-bottom: 1px solid var(--line);
+  padding: 20px 0;
+}
+.question {
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 1.05rem;
+}
+.answer {
+  margin: 12px 0 0;
+  color: var(--muted);
+}

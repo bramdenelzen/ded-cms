@@ -39,10 +39,11 @@ export interface ComponentExample<P> {
   props: Partial<P>;
 }
 
-export type ComponentProps<F extends FieldMap, S extends string = never> = InferFields<F> & {
-  /** Rendered children for each slot. Place them anywhere in your markup. */
-  slots: Record<S, ReactNode>;
-};
+/**
+ * The props a component receives: one prop per field, plus one ReactNode prop per slot
+ * (a slot named "content" arrives as the `content` prop).
+ */
+export type ComponentProps<F extends FieldMap, S extends string = never> = InferFields<F> & Record<S, ReactNode>;
 
 export interface ComponentDefinition<F extends FieldMap = FieldMap, S extends string = string> {
   /** Unique, stable identifier. Stored in page data: never rename it after launch. */
@@ -61,24 +62,47 @@ export interface ComponentDefinition<F extends FieldMap = FieldMap, S extends st
   render(props: ComponentProps<F, S>): ReactNode;
 }
 
+/** A component definition with its specific types erased, as stored in the config. */
+export interface AnyComponentDefinition {
+  name: string;
+  label?: string;
+  category?: string;
+  description?: string;
+  fields: FieldMap;
+  slots?: Record<string, SlotDefinition>;
+  examples?: ComponentExample<any>[];
+  allowIn?: { root?: boolean; slots?: boolean };
+  render: (props: any) => ReactNode;
+}
+
 /**
  * Register a component with the CMS.
  *
  * ```tsx
- * export const Hero = defineComponent({
+ * // components/cms/hero/definition.ts
+ * import { Hero } from "./component";
+ * export const hero = defineComponent({
  *   name: "hero",
  *   fields: { title: f.text({ required: true }) },
- *   render: ({ title }) => <h1>{title}</h1>,
+ *   render: Hero,
  * });
  * ```
  */
 export function defineComponent<F extends FieldMap, S extends string = never>(
-  def: ComponentDefinition<F, S>,
-): ComponentDefinition<F, S> {
+  def: Omit<ComponentDefinition<F, S>, "render"> & {
+    /** Your React component. Its props must match the fields (and slots) above. */
+    render: (props: NoInfer<ComponentProps<F, S>>) => ReactNode;
+  },
+): AnyComponentDefinition {
   if (!/^[a-z][a-z0-9-]*$/.test(def.name)) {
     throw new Error(`ded-cms: component name "${def.name}" must be kebab-case (a-z, 0-9, -)`);
   }
-  return def;
+  for (const slot of Object.keys(def.slots ?? {})) {
+    if (slot in def.fields) {
+      throw new Error(`ded-cms: component "${def.name}" has a field and a slot both named "${slot}"`);
+    }
+  }
+  return def as AnyComponentDefinition;
 }
 
 /* ---------- Collections defined in code ---------- */
@@ -123,7 +147,7 @@ export interface AdminConfig {
 }
 
 export interface CmsConfig {
-  components: ComponentDefinition<any, any>[];
+  components: AnyComponentDefinition[];
   collections?: CodeCollectionDefinition[];
   admin?: AdminConfig;
   /** Public base URL of the site, used for absolute links in SEO tags. */
@@ -157,7 +181,7 @@ export interface AdminMeta {
   components: ComponentMeta[];
 }
 
-export function toComponentMeta(c: ComponentDefinition<any, any>): ComponentMeta {
+export function toComponentMeta(c: AnyComponentDefinition): ComponentMeta {
   return {
     name: c.name,
     label: c.label ?? titleCase(c.name),

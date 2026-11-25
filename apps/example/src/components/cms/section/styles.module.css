@@ -1,0 +1,16 @@
+.section {
+  padding: var(--pad, 72px) 0;
+}
+.white {
+  background: var(--paper);
+}
+.soft {
+  background: var(--soft);
+}
+.dark {
+  background: var(--ink);
+  color: #fff;
+}
+.heading {
+  margin-bottom: 32px;
+}

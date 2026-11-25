@@ -1,0 +1,16 @@
+.header {
+  padding: 72px 0 32px;
+  max-width: 720px;
+}
+.meta {
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.intro {
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+.cover {
+  border-radius: 16px;
+  margin-top: 32px;
+}

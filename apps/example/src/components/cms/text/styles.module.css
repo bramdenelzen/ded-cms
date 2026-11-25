@@ -1,0 +1,9 @@
+.prose {
+  max-width: 720px;
+}
+.wide {
+  max-width: none;
+}
+.prose a {
+  color: var(--accent);
+}

@@ -1,0 +1,30 @@
+.wrap {
+  margin: 48px auto;
+}
+.banner {
+  border-radius: 24px;
+  padding: 56px;
+  background: var(--accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+.title {
+  margin: 0;
+}
+.text {
+  margin: 0;
+  opacity: 0.85;
+}
+.button {
+  background: #fff;
+  color: var(--accent);
+}
+@media (max-width: 800px) {
+  .banner {
+    padding: 32px;
+  }
+}

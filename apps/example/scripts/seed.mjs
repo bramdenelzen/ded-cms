@@ -114,7 +114,7 @@ async function main() {
           theme: "light",
           primary: { label: "Read the blog", href: "/blog" },
         }),
-        node("section", { heading: "Why teams choose Northwind", background: "soft", spacing: "72px" }, {
+        node("section", { heading: "Why teams choose Northwind", background: "soft", spacing: "medium" }, {
           content: [
             node("features", {
               items: [
@@ -125,7 +125,7 @@ async function main() {
             }),
           ],
         }),
-        node("section", { heading: "Latest posts", background: "white", spacing: "72px" }, {
+        node("section", { heading: "Latest posts", background: "white", spacing: "medium" }, {
           content: [node("post-list", { posts: { collection: "blog", limit: 3, sort: { field: "date", dir: "desc" } }, layout: "grid", emptyText: "No posts yet." })],
         }),
         node("cta", { title: "Ready to start?", text: "Talk to us today.", link: { label: "Contact us", href: "/" } }),

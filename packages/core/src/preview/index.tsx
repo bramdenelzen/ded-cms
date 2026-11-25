@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ComponentDefinition, Node } from "../shared/config";
+import type { AnyComponentDefinition, Node } from "../shared/config";
 import { findNode, mergeResolved, type Location } from "../shared/tree";
 import { DRAG_MOVE, DRAG_NEW, type DragItem, type FromPreview, type ToPreview } from "../shared/protocol";
 import { RenderNodes, type EditHooks } from "../render";
 import { titleCase } from "../shared/fields";
 
-type AnyComponent = ComponentDefinition<any, any>;
+type AnyComponent = AnyComponentDefinition;
 
 const ACCENT = "#2563eb";
 
