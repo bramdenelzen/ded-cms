@@ -242,11 +242,61 @@ await cms.createEntry("contact-messages", { email, message }); // e.g. in a Serv
 const rows = await cms.find({ collection: "contact-messages", limit: 50 });
 ```
 
-By default they are hidden from the admin panel. With **`admin: "inbox"`** marketers get a read-only **Inbox** in the sidebar, with an unread count: newest first, search, a detail view with every field, a Reply button (`mailto:`) when a field key contains `mail`, mark as unread, and delete (editors and admins). They can't add or edit entries or change the fields: the site writes the data and the schema stays in code. Use it for form submissions marketers act on.
+By default they are hidden from the admin panel. With **`admin: "inbox"`** marketers get a read-only **Inbox** in the sidebar, with an unread count. A site can have as many inboxes as it needs (leads, complaints, bug reports, a bot's log), one per code collection. Core owns the inbox itself: the list (newest first), search, unread markers, mark as unread, and delete (editors and admins). Marketers can't add or edit entries or change the fields: the site writes the data and the schema stays in code. Read state is shared by the whole team.
 
-The inbox picks the sender name from the first text field whose key doesn't contain `mail`, and the preview from the first textarea, so put those first in `fields`. Read state is shared by the whole team.
+Configure what an inbox shows with `inbox`:
 
-The CMS doesn't send email or other notifications. If a client wants an email per submission, send it from the app's own route handler or Server Action next to `cms.createEntry` (Resend, SMTP…).
+```ts
+import { ContactDetail } from "@/inbox/contact-detail";
+
+defineCollection({
+  slug: "contact-messages",
+  name: "Contact messages",
+  admin: "inbox",
+  inbox: {
+    title: "name",          // field shown as the title in the list (default: the first field)
+    preview: "message",     // one-line preview in the list (default: the first textarea/richText)
+    detail: ContactDetail,  // your view of one message (default: every field as plain text)
+  },
+  fields: { name: { type: "text", required: true }, email: { type: "text" }, message: { type: "textarea" } },
+});
+```
+
+`detail` renders below the core header (title, date, Mark unread, Delete). It **must be a client component**: put it in a `"use client"` file, otherwise Next.js refuses to pass it to the admin. Build it from the blocks in `@bramdenelzen/ded-cms/inbox` so it matches the admin:
+
+```tsx
+"use client";
+import { InboxActions, InboxField, InboxFields, ReplyButton, type InboxDetailProps } from "@bramdenelzen/ded-cms/inbox";
+
+export function ContactDetail({ entry, fields }: InboxDetailProps) {
+  return (
+    <>
+      <InboxActions>
+        <ReplyButton email={entry.data.email} subject="Re: your message" />
+      </InboxActions>
+      <InboxFields entry={entry} fields={fields} />
+    </>
+  );
+}
+
+// A bug report: the short fields as text, the stack trace as code.
+export function BugReportDetail({ entry, fields }: InboxDetailProps) {
+  return (
+    <InboxFields entry={entry} fields={fields.filter((f) => f.key !== "stack")}>
+      <InboxField label="Stack trace"><pre>{String(entry.data.stack ?? "")}</pre></InboxField>
+    </InboxFields>
+  );
+}
+```
+
+- `InboxFields`: label and value rows for the `fields` you pass; add your own `InboxField`s as children.
+- `ReplyButton`: a `mailto:` button; renders nothing if the value isn't a valid email address. There is no Reply without it.
+- `InboxActions`: a row for buttons. `<pre>` inside the detail gets code styling.
+- `inboxText(value)`: a stored value as display text.
+
+Entry data comes from strangers (form input). Render it as text; never use `dangerouslySetInnerHTML` or a Markdown renderer that allows HTML on it.
+
+The inbox is the notification: the CMS doesn't send email. If a client wants an email per submission, send it from the app's own route handler or Server Action next to `cms.createEntry` (Resend, SMTP…).
 
 ## Reading marketer data in server code
 

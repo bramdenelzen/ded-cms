@@ -1065,20 +1065,38 @@ body.ded {
   padding: var(--space-6);
   overflow-y: auto;
 }
-.inbox-detail dl {
+.inbox-body {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-3) var(--space-6);
-  margin: var(--space-4) 0 0;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
 }
-.inbox-detail dt {
+.inbox-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+.inbox-field {
+  display: contents;
+}
+.inbox-field dt {
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
-.inbox-detail dd {
+.inbox-field dd {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.inbox-body pre {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  overflow-x: auto;
+  white-space: pre;
 }
 @media (max-width: 860px) {
   .inbox {

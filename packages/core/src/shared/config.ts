@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { FieldMap, InferFields, CollectionField, Field } from "./fields";
 import { fieldLabel, titleCase } from "./fields";
 
@@ -125,6 +125,31 @@ export interface CodeCollectionDefinition {
    * form submissions and other data the site writes. The schema stays in code.
    */
   admin?: "hidden" | "inbox";
+  /** How the inbox shows entries. Only for `admin: "inbox"`. */
+  inbox?: InboxOptions;
+}
+
+/** Props of a custom inbox detail view (see `InboxOptions.detail`). */
+export interface InboxDetailProps {
+  entry: { id: string; data: Record<string, unknown>; createdAt: string; readAt: string | null };
+  /** The collection's fields, in order, as the admin knows them. */
+  fields: CollectionField[];
+  collection: { slug: string; name: string };
+}
+
+export interface InboxOptions {
+  /** Field key shown as each message's title in the list. Default: the first field. */
+  title?: string;
+  /** Field key shown as the one-line preview in the list. Default: the first textarea or rich text field. */
+  preview?: string;
+  /**
+   * Your own view of one message, rendered below the core header (title, date, Mark unread,
+   * Delete). Must be a client component: export it from a "use client" file. Build it with
+   * `InboxFields`, `InboxField`, `InboxActions` and `ReplyButton` from
+   * "@bramdenelzen/ded-cms/inbox". Default: every field as plain text.
+   * Entry data is input from strangers: never render it as raw HTML.
+   */
+  detail?: ComponentType<InboxDetailProps>;
 }
 
 /**
@@ -138,6 +163,16 @@ export function defineCollection(def: CodeCollectionDefinition): CodeCollectionD
   }
   if (def.admin === "inbox" && def.kind === "global") {
     throw new Error(`ded-cms: collection "${def.slug}" is a global and can't be an inbox`);
+  }
+  if (def.inbox) {
+    if (def.admin !== "inbox") {
+      throw new Error(`ded-cms: collection "${def.slug}" has inbox options but no admin: "inbox"`);
+    }
+    for (const key of [def.inbox.title, def.inbox.preview]) {
+      if (key && !(key in def.fields)) {
+        throw new Error(`ded-cms: inbox of "${def.slug}" refers to unknown field "${key}"`);
+      }
+    }
   }
   return def;
 }
@@ -194,6 +229,8 @@ export interface ComponentMeta {
 export interface AdminMeta {
   admin: Required<Pick<AdminConfig, "name">> & AdminConfig;
   components: ComponentMeta[];
+  /** Inbox options per code collection slug. `detail` travels as a client component reference. */
+  inboxes: Record<string, InboxOptions>;
 }
 
 export function toComponentMeta(c: AnyComponentDefinition): ComponentMeta {
@@ -216,6 +253,9 @@ export function toAdminMeta(config: CmsConfig): AdminMeta {
   return {
     admin: { name: "ded-cms", ...config.admin },
     components: config.components.map(toComponentMeta),
+    inboxes: Object.fromEntries(
+      (config.collections ?? []).filter((c) => c.admin === "inbox" && c.inbox).map((c) => [c.slug, c.inbox!]),
+    ),
   };
 }
 

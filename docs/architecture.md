@@ -21,7 +21,7 @@ The trade-off: marketer data is not typed at compile time. Components treat `ent
 | Table | Holds |
 | --- | --- |
 | `cms_users`, `cms_sessions` | Accounts (bcrypt), roles, 30-day session cookies |
-| `cms_collections` | Slug, name, kind (`collection`/`global`), source (`admin`/`code`), fields, title field, base path, admin view (`hidden`/`inbox`, code collections only) |
+| `cms_collections` | Slug, name, kind (`collection`/`global`), source (`admin`/`code`), fields, title field, base path, admin view (`hidden`/`inbox`, code collections only). Inbox display options (`inbox.title/preview/detail`) are not stored: they come from `cms.config.ts` via the admin meta, `detail` as a client component reference |
 | `cms_entries` | `data` (draft) and `published_data` (live), slug, publish time, `read_at` (inboxes) |
 | `cms_pages` | `path`, `template_for` or `is_layout` (exactly one), `draft` and `published` page trees |
 | `cms_media` | File metadata; bytes live on disk in `MEDIA_DIR` |

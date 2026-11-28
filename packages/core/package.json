@@ -1,6 +1,6 @@
 {
   "name": "@bramdenelzen/ded-cms",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "ded-cms: a Next.js native CMS where developers ship components and marketers build pages and collections.",
   "license": "UNLICENSED",
   "repository": {
@@ -25,6 +25,7 @@
     "./render": "./src/render/index.tsx",
     "./admin": "./src/admin/index.tsx",
     "./admin/layout": "./src/admin/layout.tsx",
+    "./inbox": "./src/admin/inbox-kit.tsx",
     "./preview": "./src/preview/index.tsx",
     "./next-config": {
       "types": "./next-config.d.ts",
@@ -61,6 +62,10 @@
       "./admin/layout": {
         "types": "./dist/admin/layout.d.ts",
         "default": "./dist/admin/layout.js"
+      },
+      "./inbox": {
+        "types": "./dist/admin/inbox-kit.d.ts",
+        "default": "./dist/admin/inbox-kit.js"
       },
       "./preview": {
         "types": "./dist/preview/index.d.ts",
