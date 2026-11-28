@@ -1,4 +1,4 @@
-import { RichText } from "@ded-cms/core/render";
+import { RichText } from "@bramdenelzen/ded-cms/render";
 import styles from "./styles.module.css";
 
 export interface TextProps {

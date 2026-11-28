@@ -1,4 +1,4 @@
-import { defineComponent, f } from "@ded-cms/core";
+import { defineComponent, f } from "@bramdenelzen/ded-cms";
 import { PostHeader } from "./component";
 
 /** Meant for collection template pages: marketers link each field to the entry with "Use entry field". */

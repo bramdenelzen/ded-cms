@@ -10,7 +10,7 @@
     "seed": "node scripts/seed.mjs"
   },
   "dependencies": {
-    "@ded-cms/core": "workspace:*",
+    "@bramdenelzen/ded-cms": "workspace:*",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -1,4 +1,4 @@
-import type { ImageValue } from "@ded-cms/core";
+import type { ImageValue } from "@bramdenelzen/ded-cms";
 import styles from "./styles.module.css";
 
 export interface PictureProps {

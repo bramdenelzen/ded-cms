@@ -1,4 +1,4 @@
-import type { LinkValue } from "@ded-cms/core";
+import type { LinkValue } from "@bramdenelzen/ded-cms";
 import styles from "./styles.module.css";
 
 export interface CallToActionProps {

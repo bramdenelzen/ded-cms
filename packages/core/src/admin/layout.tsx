@@ -9,7 +9,7 @@ import "./admin.css";
  *
  * ```tsx
  * // app/(cms)/layout.tsx
- * import { AdminLayout, adminMetadata } from "@ded-cms/core/admin/layout";
+ * import { AdminLayout, adminMetadata } from "@bramdenelzen/ded-cms/admin/layout";
  * import config from "../../cms.config";
  *
  * export const metadata = adminMetadata(config);

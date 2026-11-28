@@ -43,7 +43,7 @@ export async function siteOrigin(siteUrl?: string): Promise<string> {
  *
  * ```ts
  * // src/cms.ts
- * import { createCms } from "@ded-cms/core/server";
+ * import { createCms } from "@bramdenelzen/ded-cms/server";
  * import config from "../cms.config";
  * export const cms = createCms(config);
  * ```

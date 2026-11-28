@@ -1,4 +1,4 @@
-import { defineComponent, f, type MenuItem } from "@ded-cms/core";
+import { defineComponent, f, type MenuItem } from "@bramdenelzen/ded-cms";
 import { SiteHeader } from "./component";
 
 const item = (label: string, href: string, children: MenuItem[] = []): MenuItem => ({ id: `${label}-${href}`, label, href, children });

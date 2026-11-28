@@ -1,4 +1,4 @@
-import { defineComponent, f, type Entry } from "@ded-cms/core";
+import { defineComponent, f, type Entry } from "@bramdenelzen/ded-cms";
 import { PostList, type PostCard } from "./component";
 
 const samplePosts: Entry<Record<string, unknown>, PostCard>[] = [1, 2, 3].map((i) => ({

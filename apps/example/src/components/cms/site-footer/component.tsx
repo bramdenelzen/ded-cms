@@ -1,4 +1,4 @@
-import type { MenuItem } from "@ded-cms/core";
+import type { MenuItem } from "@bramdenelzen/ded-cms";
 import styles from "./styles.module.css";
 
 export interface SiteFooterProps {

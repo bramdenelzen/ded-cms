@@ -1,9 +1,9 @@
-# @ded-cms/core
+# @bramdenelzen/ded-cms
 
 A Next.js native CMS where developers ship React components and content marketers build pages, the site layout, collections and globals in a visual editor. Data lives in Postgres.
 
 ```bash
-npm install @ded-cms/core
+npm install @bramdenelzen/ded-cms
 ```
 
 Requires Next.js 15 or newer, React 19 and a Postgres database (`DATABASE_URL`).

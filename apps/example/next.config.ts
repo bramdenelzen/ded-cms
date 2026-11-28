@@ -1,5 +1,5 @@
 import path from "node:path";
-import { withDedCms } from "@ded-cms/core/next-config";
+import { withDedCms } from "@bramdenelzen/ded-cms/next-config";
 
 export default withDedCms({
   output: "standalone",
