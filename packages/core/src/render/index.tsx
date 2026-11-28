@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import type { AnyComponentDefinition, Node } from "../shared/config";
-import { defaultValue, type Field, type FieldMap } from "../shared/fields";
+import { defaultValue, normalizeMenu, type Field, type FieldMap } from "../shared/fields";
+import { LAYOUT_OUTLET } from "../shared/config";
 
 type AnyComponent = AnyComponentDefinition;
 
@@ -13,6 +14,12 @@ function isBind(v: unknown) {
 function prepareValue(field: Field, value: unknown): unknown {
   if (value === undefined) return defaultValue(field);
   if (isBind(value)) return field.type === "image" || field.type === "link" || field.type === "entry" ? null : "";
+  if (field.type === "link" && value && typeof value === "object") {
+    // A link whose label or href is bound to the entry, before the server has resolved it.
+    const l = value as Record<string, unknown>;
+    if (isBind(l.label) || isBind(l.href)) return { ...l, label: isBind(l.label) ? "" : l.label, href: isBind(l.href) ? "#" : l.href };
+  }
+  if (field.type === "menu") return normalizeMenu(value, field.depth);
   if (field.type === "collectionQuery") return Array.isArray(value) ? value : [];
   if (field.type === "entry") return value && typeof value === "object" && "data" in value ? value : null;
   if (field.type === "list") {
@@ -44,15 +51,20 @@ export interface RenderNodesProps {
   nodes: Node[];
   components: AnyComponent[] | Map<string, AnyComponent>;
   edit?: EditHooks;
+  /** What fills the "page content" area of the site layout. */
+  outlet?: ReactNode;
 }
 
 /**
  * Render a page tree. Works in Server Components (published site) and Client Components (live preview).
  */
-export function RenderNodes({ nodes, components, edit }: RenderNodesProps) {
+export function RenderNodes({ nodes, components, edit, outlet }: RenderNodesProps) {
   const map = components instanceof Map ? components : new Map(components.map((c) => [c.name, c]));
   const renderList = (list: Node[]): ReactNode =>
     list.map((node) => {
+      if (node.type === LAYOUT_OUTLET) {
+        return <Fragment key={node.id}>{edit ? edit.wrapNode(node, outlet ?? null) : outlet}</Fragment>;
+      }
       const def = map.get(node.type);
       if (!def) {
         const missing = edit ? (

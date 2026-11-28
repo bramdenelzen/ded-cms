@@ -80,6 +80,17 @@ const MIGRATIONS: { id: number; name: string; sql: string }[] = [
       );
     `,
   },
+  {
+    id: 2,
+    name: "site layout page",
+    sql: `
+      alter table cms_pages add column is_layout boolean not null default false;
+      alter table cms_pages drop constraint if exists cms_pages_check;
+      alter table cms_pages add constraint cms_pages_kind_check
+        check ((path is not null)::int + (template_for is not null)::int + is_layout::int = 1);
+      create unique index cms_pages_one_layout on cms_pages (is_layout) where is_layout;
+    `,
+  },
 ];
 
 /** Runs pending migrations once per process. Safe with several app instances (advisory lock). */

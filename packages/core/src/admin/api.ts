@@ -52,6 +52,8 @@ export interface Collection {
   titleField: string | null;
   basePath: string | null;
   templatePageId: string | null;
+  /** Entries are live at basePath/slug only once the template page is published. */
+  templatePublished: boolean;
   entryCount: number;
 }
 export interface EntryRecord {
@@ -69,6 +71,7 @@ export interface PageRecord {
   title: string;
   templateFor: string | null;
   templateForSlug: string | null;
+  isLayout: boolean;
   draft: PageContent;
   published: PageContent | null;
   publishedAt: string | null;

@@ -19,5 +19,7 @@ import { faq } from "./faq/definition";
 import { postList } from "./post-list/definition";
 import { postHeader } from "./post-header/definition";
 import { postBody } from "./post-body/definition";
+import { siteHeader } from "./site-header/definition";
+import { siteFooter } from "./site-footer/definition";
 
-export const components = [hero, section, columns, text, picture, features, cta, faq, postList, postHeader, postBody];
+export const components = [siteHeader, siteFooter, hero, section, columns, text, picture, features, cta, faq, postList, postHeader, postBody];

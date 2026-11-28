@@ -1,13 +1,14 @@
 import { defineComponent, f, type Entry } from "@ded-cms/core";
-import { PostList, type Post } from "./component";
+import { PostList, type PostCard } from "./component";
 
-const samplePosts: Entry<Post>[] = [1, 2, 3].map((i) => ({
+const samplePosts: Entry<Record<string, unknown>, PostCard>[] = [1, 2, 3].map((i) => ({
   id: `sample-${i}`,
   collection: "blog",
   slug: `post-${i}`,
   url: "#",
   publishedAt: null,
-  data: { title: `Sample post ${i}`, excerpt: "A short summary of what this post is about.", date: `2026-11-0${i}` },
+  data: {},
+  fields: { title: `Sample post ${i}`, description: "A short summary of what this post is about.", image: null, date: `2026-11-0${i}` },
 }));
 
 export const postList = defineComponent({
@@ -16,7 +17,17 @@ export const postList = defineComponent({
   category: "Blog",
   description: "Shows entries from a collection, like the latest blog posts.",
   fields: {
-    posts: f.collectionQuery({ label: "Which posts", defaultLimit: 3 }),
+    posts: f.collectionQuery({
+      label: "Which posts",
+      defaultLimit: 3,
+      // Marketers choose which collection field fills each part of a card.
+      map: {
+        title: { kind: "text", label: "Title", default: ["title", "name"] },
+        description: { kind: "text", label: "Description", default: ["excerpt", "description", "summary"] },
+        image: { kind: "image", label: "Image", default: ["cover", "image"] },
+        date: { kind: "date", label: "Date", default: "date" },
+      },
+    }),
     layout: f.select({
       options: [
         { label: "Grid", value: "grid" },
@@ -26,6 +37,6 @@ export const postList = defineComponent({
     }),
     emptyText: f.text({ label: "Text when there are no posts", default: "No posts yet." }),
   },
-  examples: [{ name: "Grid", props: { posts: samplePosts as Entry[] } }],
+  examples: [{ name: "Grid", props: { posts: samplePosts } }],
   render: PostList,
 });

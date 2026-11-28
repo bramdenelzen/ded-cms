@@ -15,6 +15,8 @@ export interface Collection {
   titleField: string | null;
   basePath: string | null;
   templatePageId: string | null;
+  /** True when the template page is published, so entries are live at basePath/slug. */
+  templatePublished: boolean;
   entryCount: number;
 }
 
@@ -43,6 +45,7 @@ function rowToCollection(r: any): Collection {
     titleField: r.title_field,
     basePath: r.base_path,
     templatePageId: r.template_page_id ?? null,
+    templatePublished: !!r.template_published,
     entryCount: r.entry_count ?? 0,
   };
 }
@@ -70,7 +73,7 @@ function rowToEntry(r: any): EntryRecord {
 
 export async function listCollections(opts: { includeCode?: boolean } = {}): Promise<Collection[]> {
   const rows = await sql()`
-    select c.*, p.id as template_page_id,
+    select c.*, p.id as template_page_id, p.published is not null as template_published,
       (select count(*)::int from cms_entries e where e.collection_id = c.id) as entry_count
     from cms_collections c
     left join cms_pages p on p.template_for = c.id
@@ -81,7 +84,7 @@ export async function listCollections(opts: { includeCode?: boolean } = {}): Pro
 
 export async function getCollection(slug: string, opts: { includeCode?: boolean } = {}): Promise<Collection> {
   const [row] = await sql()`
-    select c.*, p.id as template_page_id,
+    select c.*, p.id as template_page_id, p.published is not null as template_published,
       (select count(*)::int from cms_entries e where e.collection_id = c.id) as entry_count
     from cms_collections c
     left join cms_pages p on p.template_for = c.id
@@ -300,12 +303,14 @@ function propsReferenceField(props: unknown, slug: string, key: string) {
     (o) =>
       o.collection === slug &&
       ((Array.isArray(o.filters) && o.filters.some((f: any) => f?.field === key)) ||
-        (o.sort as any)?.field === key),
+        (o.sort as any)?.field === key ||
+        (!!o.map && typeof o.map === "object" && Object.values(o.map).includes(key))),
   );
 }
 
+/** Bound with "Use entry field", or written as a {key} token in template text. */
 function propsBindField(props: unknown, key: string) {
-  return deepSome(props, (o) => o.$bind === key);
+  return deepSome(props, (o) => o.$bind === key) || JSON.stringify(props ?? null).includes(`{${key}}`);
 }
 
 /* ---------- Entries ---------- */
@@ -436,14 +441,57 @@ export async function getGlobalEntry(slug: string, opts: { includeCode?: boolean
 
 /* ---------- Public read API (used when rendering) ---------- */
 
-export function entryUrl(c: Pick<Collection, "basePath" | "templatePageId">, slug: string | null): string | null {
-  return c.basePath && c.templatePageId && slug ? `${c.basePath}/${slug}` : null;
+/**
+ * The public URL of an entry, or null when it has none. On the live site an entry only has a URL
+ * once its collection's template page is published; drafts (editor canvas) get one as soon as a template exists.
+ */
+export function entryUrl(
+  c: Pick<Collection, "basePath" | "templatePageId" | "templatePublished">,
+  slug: string | null,
+  draft = false,
+): string | null {
+  return c.basePath && c.templatePageId && (draft || c.templatePublished) && slug ? `${c.basePath}/${slug}` : null;
 }
 
 export function toPublicEntry(c: Collection, e: EntryRecord, draft: boolean): Entry | null {
   const data = draft ? e.data : e.publishedData;
   if (!data) return null;
-  return { id: e.id, collection: c.slug, slug: e.slug, url: entryUrl(c, e.slug), data, publishedAt: e.publishedAt };
+  return { id: e.id, collection: c.slug, slug: e.slug, url: entryUrl(c, e.slug, draft), data, fields: {}, publishedAt: e.publishedAt };
+}
+
+export interface SitemapItem {
+  path: string;
+  lastModified: string;
+}
+
+/**
+ * Every public URL: published pages, plus published entries of collections with a published template.
+ * Pages and templates marked "hide from search engines" are left out.
+ */
+export async function listPublicPaths(): Promise<SitemapItem[]> {
+  const pages = await sql()`
+    select path, coalesce(published_at, updated_at) as modified from cms_pages
+    where path is not null and published is not null
+      and (published -> 'seo' ->> 'noIndex') is distinct from 'true'
+    order by path`;
+  const entries = await sql()`
+    select c.base_path, e.slug, greatest(e.published_at, e.updated_at) as modified
+    from cms_entries e
+    join cms_collections c on c.id = e.collection_id
+    join cms_pages p on p.template_for = c.id
+    where c.source = 'admin' and c.base_path is not null and e.slug is not null
+      and e.published_data is not null and p.published is not null
+      and (p.published -> 'seo' ->> 'noIndex') is distinct from 'true'
+    order by c.base_path, e.published_at desc nulls last`;
+  const iso = (d: any) => (d?.toISOString?.() ?? String(d));
+  const pagePaths = new Set(pages.map((r) => r.path as string));
+  return [
+    ...pages.map((r) => ({ path: r.path as string, lastModified: iso(r.modified) })),
+    ...entries
+      // A page at the same path wins over the entry when routing, so list it once.
+      .filter((r) => !pagePaths.has(`${r.base_path}/${r.slug}`))
+      .map((r) => ({ path: `${r.base_path}/${r.slug}`, lastModified: iso(r.modified) })),
+  ];
 }
 
 export async function queryEntries(

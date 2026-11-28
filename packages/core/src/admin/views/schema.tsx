@@ -223,6 +223,13 @@ function Settings({ collection: c, readOnly, onRun }: { collection: Collection; 
           </Button>
         )}
       </div>
+      {c.kind === "collection" && c.basePath && !c.templatePublished && (
+        <p className="xs muted">
+          {c.templatePageId
+            ? "The template isn't published yet, so entries can't be opened at their URL."
+            : "Design and publish the entry page so each entry gets its own URL."}
+        </p>
+      )}
     </fieldset>
   );
 }

@@ -66,6 +66,16 @@ export function PreviewRoot({ components }: { components: AnyComponent[] }) {
   return <EditCanvas components={map} />;
 }
 
+/** Stands in for each page's own content while marketers edit the site layout. */
+function OutletPlaceholder() {
+  return (
+  <div style={{ ...emptyStyle, minHeight: 240, margin: "24px auto", maxWidth: 1120, flexDirection: "column", gap: 4 }}>
+    <strong>Page content</strong>
+    <span>Each page's own components appear here.</span>
+  </div>
+  );
+}
+
 /** Gallery thumbnails: show empty slots as placeholders so layout components aren't blank. */
 const thumbnailHooks: EditHooks = {
   wrapNode: (_node, rendered) => rendered,
@@ -238,7 +248,10 @@ function EditCanvas({ components }: { components: Map<string, AnyComponent> }) {
     [],
   );
 
-  const page = useMemo(() => <RenderNodes nodes={shown} components={components} edit={hooks} />, [shown, components, hooks]);
+  const page = useMemo(
+    () => <RenderNodes nodes={shown} components={components} edit={hooks} outlet={<OutletPlaceholder />} />,
+    [shown, components, hooks],
+  );
   const selNode = selectedId ? findNode(nodes, selectedId)?.node ?? null : null;
 
   return (

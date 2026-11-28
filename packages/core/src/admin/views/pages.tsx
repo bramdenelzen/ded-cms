@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, LayoutTemplate, Plus } from "lucide-react";
+import { FileText, LayoutTemplate, PanelsTopLeft, Plus } from "lucide-react";
 import { api, type PageRecord } from "../api";
 import { Button, Dialog, Empty, FormField, Link, Loading, PageHeader, StatusBadge, formatDate, href, useAdmin, useLoad } from "../ui";
 
@@ -12,7 +12,12 @@ export function PagesList() {
   const [creating, setCreating] = useState(false);
   const router = useRouter();
   const canEdit = user.role !== "viewer";
-  const pages = data?.filter((p) => !p.templateFor) ?? [];
+  const pages = data?.filter((p) => p.path !== null) ?? [];
+  const layout = data?.find((p) => p.isLayout);
+  const setUpLayout = async () => {
+    const page = await api.post<PageRecord>("pages/layout");
+    router.push(href(`pages/${page.id}`));
+  };
   const templates = data?.filter((p) => p.templateFor) ?? [];
 
   return (
@@ -68,6 +73,40 @@ export function PagesList() {
                 ))}
               </tbody>
             </table>
+          )}
+        </div>
+      )}
+      {data && (
+        <div className="card">
+          <div className="card-header">
+            <h2>Site layout</h2>
+            <span className="muted small">Header, footer and everything else around every page</span>
+          </div>
+          {layout ? (
+            <table className="table">
+              <tbody>
+                <tr className="clickable" onClick={() => router.push(href(`pages/${layout.id}`))}>
+                  <td>
+                    <Link to={`pages/${layout.id}`} className="row-link row" onClick={(e) => e.stopPropagation()}>
+                      <PanelsTopLeft size={16} /> {layout.title}
+                    </Link>
+                  </td>
+                  <td>
+                    <StatusBadge status={layout.status} />
+                  </td>
+                  <td className="muted small">{formatDate(layout.updatedAt)}</td>
+                </tr>
+              </tbody>
+            </table>
+          ) : (
+            <Empty icon={<PanelsTopLeft />} title="No site layout yet">
+              <p>Build the header and footer once, and they show on every page.</p>
+              {canEdit && (
+                <Button variant="primary" onClick={setUpLayout}>
+                  <Plus /> Set up the site layout
+                </Button>
+              )}
+            </Empty>
           )}
         </div>
       )}

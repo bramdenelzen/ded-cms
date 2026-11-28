@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { HttpError } from "./auth";
-import type { Node, PageContent } from "../shared/config";
+import { LAYOUT_OUTLET, type Node, type PageContent } from "../shared/config";
+import { newId } from "../shared/tree";
 import { getCollection } from "./collections";
 
 export interface PageRecord {
@@ -10,6 +11,8 @@ export interface PageRecord {
   /** Set for template pages: the collection whose entries use this page as their layout. */
   templateFor: string | null;
   templateForSlug: string | null;
+  /** The site layout: header, footer and everything around each page's content. There is at most one. */
+  isLayout: boolean;
   draft: PageContent;
   published: PageContent | null;
   publishedAt: string | null;
@@ -28,6 +31,7 @@ function rowToPage(r: any): PageRecord {
     title: r.title,
     templateFor: r.template_for,
     templateForSlug: r.template_slug ?? null,
+    isLayout: !!r.is_layout,
     draft: r.draft,
     published: r.published,
     publishedAt: r.published_at?.toISOString?.() ?? null,
@@ -48,7 +52,7 @@ export function normalizePath(p: unknown): string {
   return path;
 }
 
-function validateContent(c: unknown): PageContent {
+function validateContent(c: unknown, opts: { layout?: boolean } = {}): PageContent {
   const content = c as PageContent;
   if (!content || !Array.isArray(content.nodes)) throw new HttpError(400, "Invalid page content");
   const check = (nodes: Node[]) => {
@@ -60,6 +64,18 @@ function validateContent(c: unknown): PageContent {
     }
   };
   check(content.nodes);
+  let outlets = 0;
+  const countOutlets = (nodes: Node[], root: boolean) => {
+    for (const n of nodes) {
+      if (n.type === LAYOUT_OUTLET) {
+        if (!root || !opts.layout) throw new HttpError(400, "The page content area can only be placed directly in the site layout");
+        outlets++;
+      }
+      for (const children of Object.values(n.slots ?? {})) countOutlets(children, false);
+    }
+  };
+  countOutlets(content.nodes, true);
+  if (opts.layout && outlets !== 1) throw new HttpError(400, "The site layout needs exactly one page content area");
   return { nodes: content.nodes, seo: content.seo ?? {} };
 }
 
@@ -103,11 +119,32 @@ export async function createTemplatePage(collectionSlug: string): Promise<PageRe
   return getPage(row.id);
 }
 
+/** Create the site layout, or return it if it exists. It starts with just the page content area. */
+export async function createLayoutPage(): Promise<PageRecord> {
+  const existing = await getLayoutPage();
+  if (existing) return existing;
+  const draft: PageContent = { nodes: [{ id: newId(), type: LAYOUT_OUTLET, props: {} }], seo: {} };
+  try {
+    const [row] = await sql()`
+      insert into cms_pages (title, is_layout, draft) values ('Site layout', true, ${sql().json(draft as any)}) returning id`;
+    return getPage(row.id);
+  } catch (e: any) {
+    // Two editors clicked at once: the unique index let only one through.
+    if (e?.code === "23505") return (await getLayoutPage())!;
+    throw e;
+  }
+}
+
+export async function getLayoutPage(): Promise<PageRecord | null> {
+  const [row] = await sql()`${base()} where p.is_layout`;
+  return row ? rowToPage(row) : null;
+}
+
 export async function updatePage(id: string, patch: { path?: string; title?: string; draft?: PageContent }): Promise<PageRecord> {
   const page = await getPage(id);
-  const path = patch.path !== undefined && !page.templateFor ? normalizePath(patch.path) : page.path;
+  const path = patch.path !== undefined && page.path !== null ? normalizePath(patch.path) : page.path;
   const title = patch.title?.trim() || page.title;
-  const draft = patch.draft ? validateContent(patch.draft) : page.draft;
+  const draft = patch.draft ? validateContent(patch.draft, { layout: page.isLayout }) : page.draft;
   try {
     await sql()`
       update cms_pages set path = ${path}, title = ${title}, draft = ${sql().json(draft as any)}, updated_at = now()

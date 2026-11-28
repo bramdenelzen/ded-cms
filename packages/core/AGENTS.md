@@ -107,19 +107,47 @@ TypeScript checks that the component's props match the fields: if `tone` offered
 | `f.image()` | `ImageValue \| null` | media library picker | `{ id, url, alt, width, height }` |
 | `f.link()` | `LinkValue \| null` | label + URL + new tab | `{ href, label, newTab? }` |
 | `f.list({ fields })` | `Array<{...}>` | repeatable rows | `itemLabel` names the field used as row title |
+| `f.menu({ depth })` | `MenuItem[]` | nested menu tree | Navigation with dropdowns. `depth` levels, default 3. See "Site layout". |
 | `f.collectionQuery()` | `Entry[]` | collection + filters + sort + limit | Resolved on the server before render. `collection: "blog"` locks it to one collection. |
 | `f.entry()` | `Entry \| null` | pick one entry | `collection` locks it. |
 
 All builders accept `label`, `description` (help text) and `required`.
 
-`Entry` is `{ id, collection, slug, url, data, publishedAt }`. `url` is set when the collection has its own pages. `data` follows the marketer's schema, so type it with all-optional fields:
+`Entry` is `{ id, collection, slug, url, data, fields, publishedAt }`. `url` is set when the collection has its own pages. `data` follows the marketer's schema, so type it with all-optional fields:
 
 ```ts
 type Post = { title?: string; excerpt?: string; cover?: ImageValue | null };
 (posts as Entry<Post>[]).map((p) => p.data.title ?? "Untitled");
 ```
 
-Sample `Entry[]` objects can go straight into `examples` so the gallery shows a realistic preview (see `post-list/definition.ts`).
+### Let marketers pick what each item shows (`map`)
+
+Don't hardcode keys like `post.data.cover`: marketers own the schema and may call it `image` or `photo`. Declare a `map` instead. Each slot gets a dropdown in the editor ("Show in each item") listing the collection's compatible fields, and the server puts the values in `entry.fields`, typed:
+
+```ts
+posts: f.collectionQuery({
+  map: {
+    title: { kind: "text", default: ["title", "name"] },
+    description: { kind: "text", label: "Description", default: ["excerpt", "description"] },
+    image: { kind: "image", default: "cover" },
+    date: { kind: "date", default: "date" },
+  },
+}),
+// component props: posts: Entry<Record<string, unknown>, { title: string; description: string; image: ImageValue | null; date: string }>[]
+```
+
+| `kind` | Value in `entry.fields` | Collection field types offered |
+| --- | --- | --- |
+| `text` | `string` | text, textarea, select |
+| `richText` | `string` (Markdown) | richText, textarea, text |
+| `date` | `string` | date |
+| `image` | `ImageValue \| null` | image |
+| `number` | `number \| null` | number |
+| `boolean` | `boolean` | boolean |
+
+`default` is used until the marketer picks something; the first key that exists with a compatible type wins. A slot set to "Nothing" (or with no match) gets the empty value. `f.entry()` takes the same `map`. Slot names are stored with the page, so treat them like field keys: never rename them.
+
+Sample `Entry[]` objects (with `fields` filled in) can go straight into `examples` so the gallery shows a realistic preview (see `post-list/definition.ts`).
 
 ## Slots: components inside components
 
@@ -150,7 +178,48 @@ A slot and a field can't share a name. `allowIn: { root: false }` means "only in
 
 ## Template pages (collection entries with their own URL)
 
-When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. In a template, the marketer can switch any text, image, date, number or link field to **Use entry field**. The prop then receives the entry's value. Components need nothing special for this; just make sure the fields an article layout needs exist (see `post-header/` in the example app).
+When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. In a template, marketers fill props from the entry in three ways:
+
+- **Use entry field** on a text, textarea, rich text, date, number or image field. The dropdown only offers entry fields of a compatible type (image fields only for an image, for example).
+- **Link fields bind per part**: the label and the URL each can come from an entry field (the URL also from "Entry page URL"). Collections have no link field type, so a whole link is never bound.
+- **`{field}` tokens** in any text, link label/URL, and the template's SEO title and description, e.g. `Nieuwste {title}`. Use "Insert entry field…" or type them. `{slug}` and `{$url}` always exist. Unknown keys stay as typed; empty fields become `""`; select fields show their option label. Values are inserted as plain text (React escapes them), and `javascript:`/`data:` URLs are replaced with `#`.
+
+The server resolves all of this before render, so the prop gets plain values. Components need nothing special for this; just make sure the fields an article layout needs exist (see `post-header/` in the example app).
+
+Entries are live only when the entry is published, has a slug, and the template page is published; until then `entry.url` is `null` (link to `"#"` or hide the link). Search tags for an entry page come from the template's SEO settings, falling back to the entry: title from a `seoTitle` field or the collection's title field, description from `seoDescription`, `excerpt` or `description`, and the social image from the entry's first filled image field.
+
+### Sitemap
+
+`cms.sitemap` lists every published page and every live entry (pages and templates marked "hide from search engines" are left out). `app/sitemap.ts` is one line: `export default cms.sitemap`. URLs use `siteUrl` from the config, or the host of the request when it isn't set. Everything that reads marketer data runs per request (the core calls Next's `connection()`), because content changes without a deploy and the production build has no database. Do not use `generateStaticParams` for CMS routes for the same reason.
+
+## Site layout: header, footer and navigation
+
+Marketers own the whole frame of the site, not only the pages. In the admin, **Pages → Site layout** opens the same visual editor on a special page with one built-in block, **Page content**, where each page renders. Components above it form the header, components below it the footer. It can be moved but not removed, and it only exists in the layout. Nothing shows until the layout is published; without one, pages render bare.
+
+The app wires it once, in `app/(site)/layout.tsx`:
+
+```tsx
+<html lang="en">
+  <body>
+    <cms.Layout>{children}</cms.Layout>
+  </body>
+</html>
+```
+
+Developers supply the header and footer as ordinary components (see `site-header/` and `site-footer/` in the example app). Use `allowIn: { slots: false }` so they can't be dropped inside sections.
+
+### Menus (`f.menu`)
+
+`f.menu({ depth: 3 })` gives marketers a tree editor: add items, add items to an item's dropdown, move them up and down, in and out of dropdowns, up to `depth` levels. The component receives `MenuItem[]`:
+
+```ts
+interface MenuItem { id: string; label: string; href: string; newTab?: boolean; children: MenuItem[] }
+```
+
+- `href` is `""` for an item that only opens its dropdown. Render it as a `<button>`, not a link.
+- The value is cleaned before render: unsafe URLs (`javascript:` and similar) become `#`, and items deeper than `depth` are dropped.
+- Interactive menus need state (open dropdowns, Escape, click outside, the mobile toggle). Put that part in its own `"use client"` file in the component folder, as `site-header/nav-menu.tsx` does, and keep `component.tsx` plain.
+- A footer can use the same field with `depth: 2`: top-level items are column headings, their dropdown items the links.
 
 ## Collections defined in code
 
@@ -181,18 +250,64 @@ const posts = await cms.find({ collection: "blog", sort: { field: "date", dir: "
 
 Marketers can rename or delete globals and collections, so always handle `null` and missing fields.
 
+Don't read a global to build the header, footer or navigation: those belong in the site layout (see "Site layout"), where marketers edit them visually.
+
 ## Project wiring (already done in a new project)
 
-| File | Purpose |
-| --- | --- |
-| `cms.config.ts` | `defineConfig({ components, collections, admin })` |
-| `src/cms.ts` | `export const cms = createCms(config)` (server only) |
-| `app/api/cms/[...path]/route.ts` | `export const { GET, POST, PATCH, PUT, DELETE } = cms.handlers` |
-| `app/(cms)/layout.tsx` + `app/(cms)/admin/[[...path]]/page.tsx` | Admin panel with its own root layout and `@ded-cms/core/admin.css` |
-| `app/(preview)/cms-preview/…` | Editor canvas and gallery thumbnails. Loads the site CSS, no header or footer. |
-| `app/(site)/[[...slug]]/page.tsx` | Renders published pages: `cms.renderPage(slug)` and `cms.metadata(slug)` |
+The app only wires the CMS into Next.js. All CMS behaviour lives in `@ded-cms/core`, so a client site picks up fixes and features by bumping the package version; never copy CMS logic into an app. Each file below is a re-export or a one-line call:
 
-The site and the admin use **separate root layouts**, so site CSS and admin CSS never mix.
+| File | Contents |
+| --- | --- |
+| `next.config.ts` | `export default withDedCms({ ...yourConfig })` from `@ded-cms/core/next-config` |
+| `cms.config.ts` | `defineConfig({ components, collections, admin, siteUrl })` |
+| `src/cms.ts` | `export const cms = createCms(config)` from `@ded-cms/core/server` (server only) |
+| `app/api/cms/[...path]/route.ts` | `export const { GET, POST, PATCH, PUT, DELETE } = cms.handlers` |
+| `app/(cms)/layout.tsx` | `metadata = adminMetadata(config)` and `<AdminLayout config={config}>` from `@ded-cms/core/admin/layout` |
+| `app/(cms)/admin/[[...path]]/page.tsx` | `export default cms.AdminPage` |
+| `app/(site)/[[...slug]]/page.tsx` | `export default cms.Page` and `export const generateMetadata = cms.generateMetadata` |
+| `app/sitemap.ts` | `export default cms.sitemap` |
+| `app/robots.ts` | `export default cms.robots` |
+| `app/(site)/layout.tsx` | `<html><body><cms.Layout>{children}</cms.Layout></body></html>` plus the site CSS |
+| `app/(preview)/layout.tsx` | Root layout for the editor canvas: imports the site CSS, no header or footer |
+| `app/(preview)/cms-preview/page.tsx` | `"use client"` page rendering `<PreviewRoot components={components} />` |
+
+No file needs `export const dynamic`: the core opts CMS routes out of prerendering itself.
+
+The site and the admin use **separate root layouts** (route groups), so site CSS and admin CSS never mix.
+
+### Public API
+
+| Import | Export | Use |
+| --- | --- | --- |
+| `@ded-cms/core` | `defineConfig`, `defineComponent`, `defineCollection`, `f`, types (`Entry`, `ImageValue`, `LinkValue`…) | Config and component definitions; safe in any environment |
+| `@ded-cms/core/render` | `RichText`, `RenderNodes` | Inside components |
+| `@ded-cms/core/server` | `createCms(config)` | The server facade, below |
+| `@ded-cms/core/server` | `siteOrigin(siteUrl?)` | The site's public origin: `siteUrl`, else the request host |
+| `@ded-cms/core/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme) |
+| `@ded-cms/core/preview` | `PreviewRoot` | Editor canvas; render it from a client page |
+| `@ded-cms/core/next-config` | `withDedCms(nextConfig)` | Adds `@ded-cms/core` to `transpilePackages` and hides the dev badge in previews |
+
+What `createCms(config)` returns:
+
+| Member | Wire it as / use it for |
+| --- | --- |
+| `handlers` | `{ GET, POST, PATCH, PUT, DELETE }` for the API route |
+| `Page`, `generateMetadata` | Default export and `generateMetadata` of the site catch-all |
+| `Layout` | Wraps `{children}` in the site's root layout: renders the published site layout |
+| `AdminPage` | Default export of the admin catch-all |
+| `sitemap`, `robots` | Default exports of `app/sitemap.ts` and `app/robots.ts` |
+| `renderPage(slug)`, `metadata(slug)` | Lower-level versions of `Page` / `generateMetadata`, for a custom catch-all. `renderPage` returns `null` when nothing lives at the path. |
+| `getGlobal(slug)`, `find(query)`, `createEntry(collection, data)` | Reading marketer data and writing to code collections from server code |
+| `adminMeta()` | The serializable admin config, for a custom admin mount |
+
+### What stays in the app, and why
+
+- **Your components, `cms.config.ts` and site CSS.** That is the client's own code.
+- **The route files above.** Next.js only discovers routes inside the app's `app/` folder, so each needs a file, but each is a re-export.
+- **`app/(preview)/cms-preview/page.tsx`.** Components hold render functions, which can't be passed from a Server Component to a Client Component. The client page has to import your `components` itself, so it can't live in the package.
+- **The `<html>` and `<body>` of the site layout**, and its CSS import. The header and footer inside it come from the CMS (`cms.Layout`).
+- **`not-found.tsx`**: the 404 text is the site's own; it renders inside the CMS header and footer.
+- **Route segment config** such as `export const runtime` or `maxDuration`, if you need it: Next reads these as literals from the route file and does not follow re-exports.
 
 ## White-labeling the admin
 

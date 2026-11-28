@@ -5,6 +5,7 @@ A Next.js native CMS where **developers ship React components** and **content ma
 - Visual page editor with a live preview of the real site, drag and drop, undo/redo and device widths
 - Component gallery with rendered previews (Storybook-style examples)
 - Marketer-defined collections and globals, with a field builder. Fields can only be deleted when nothing uses them.
+- Header, footer and navigation built by marketers too: a site layout around every page, with nested dropdown menus (3 levels by default)
 - Collection entries can get their own pages (`/blog/my-post`) with a template marketers design themselves
 - Draft and publish for pages and entries, media library, SEO settings, roles (admin, editor, viewer)
 - White-label admin panel driven by design tokens
@@ -44,7 +45,7 @@ pnpm seed
 | --- | --- |
 | `packages/core` | `@ded-cms/core`: the CMS (server API, admin panel, editor, renderer). Shared by every client. |
 | `packages/core/AGENTS.md` | **How to write components.** The contract for developers and AI agents. |
-| `apps/example` | An example client site. Copy it to start a new client. |
+| `apps/example` | An example client site: components, config and one-line route files that re-export the CMS. Copy it to start a new client. |
 | `docs/architecture.md` | How the pieces fit together and why. |
 | `Dockerfile`, `docker-compose*.yml` | Development and production containers. |
 
@@ -52,8 +53,9 @@ pnpm seed
 
 1. Copy `apps/example` (or turn it into a template repo).
 2. Replace the components in `src/components/cms` with the client's own, following `packages/core/AGENTS.md`.
-3. Set the white-label options in `cms.config.ts`.
+3. Set the white-label options in `cms.config.ts`. Give the client header and footer components (see `site-header/` and `site-footer/`); marketers build the site layout with them under Pages → Site layout.
 4. Deploy. New components ship with a normal deploy; content and schemas stay in the client's database.
+5. To upgrade the CMS, bump `@ded-cms/core`. The app holds no CMS logic, only re-exports (see "Project wiring" in `packages/core/AGENTS.md`).
 
 ## Scripts
 
@@ -63,3 +65,18 @@ pnpm seed
 | `pnpm build` / `pnpm start` | Production build and server |
 | `pnpm typecheck` | Type-check every package |
 | `pnpm seed` | Demo content through the API (app must be running) |
+
+## Publishing `@ded-cms/core`
+
+The package is built to JavaScript and type declarations on pack (`packages/core/scripts/build.mjs`); inside this monorepo the example app keeps using the TypeScript source directly.
+
+```bash
+git checkout main && git pull
+pnpm install
+cd packages/core
+npm version patch          # or minor / major; bumps package.json
+npm login                  # once
+pnpm publish --access public
+```
+
+Use `pnpm publish`, not `npm publish`: pnpm swaps `exports` for the `publishConfig.exports` that point at `dist/`. Run `pnpm pack` first to inspect the tarball without publishing.

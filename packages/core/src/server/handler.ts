@@ -177,6 +177,7 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
     /* pages */
     ["GET", "pages", "viewer", () => pages.listPages()],
     ["POST", "pages", "editor", async ({ req }) => pages.createPage(await body(req))],
+    ["POST", "pages/layout", "editor", () => pages.createLayoutPage()],
     ["GET", "pages/:id", "viewer", ({ parts }) => pages.getPage(parts[1])],
     ["PATCH", "pages/:id", "editor", async ({ req, parts }) => pages.updatePage(parts[1], await body(req))],
     ["POST", "pages/:id/publish", "editor", ({ parts }) => pages.publishPage(parts[1])],

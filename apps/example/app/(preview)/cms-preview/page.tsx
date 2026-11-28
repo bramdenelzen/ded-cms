@@ -1,8 +1,12 @@
-import { Preview } from "./preview";
+"use client";
 
-export const metadata = { robots: { index: false, follow: false } };
+import { PreviewRoot } from "@ded-cms/core/preview";
+import { components } from "@/components/cms";
 
-/** The editor's live canvas and the gallery thumbnails render here, inside the site layout and CSS. */
+/**
+ * The editor's live canvas and the gallery thumbnails render here, inside the site CSS.
+ * This file has to live in the app: it is the client bundle that contains your components.
+ */
 export default function PreviewPage() {
-  return <Preview />;
+  return <PreviewRoot components={components} />;
 }
