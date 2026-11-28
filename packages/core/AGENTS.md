@@ -266,13 +266,15 @@ defineCollection({
 
 ```tsx
 "use client";
-import { InboxActions, InboxField, InboxFields, ReplyButton, type InboxDetailProps } from "@bramdenelzen/ded-cms/inbox";
+import { Button, InboxActions, InboxField, InboxFields, type InboxDetailProps } from "@bramdenelzen/ded-cms/inbox";
 
 export function ContactDetail({ entry, fields }: InboxDetailProps) {
   return (
     <>
       <InboxActions>
-        <ReplyButton email={entry.data.email} subject="Re: your message" />
+        <Button variant="primary" asChild>
+          <a href={`mailto:${String(entry.data.email ?? "")}`}>Reply</a>
+        </Button>
       </InboxActions>
       <InboxFields entry={entry} fields={fields} />
     </>
@@ -290,7 +292,7 @@ export function BugReportDetail({ entry, fields }: InboxDetailProps) {
 ```
 
 - `InboxFields`: label and value rows for the `fields` you pass; add your own `InboxField`s as children.
-- `ReplyButton`: a `mailto:` button; renders nothing if the value isn't a valid email address. There is no Reply without it.
+- `Button`: the admin's button (`variant`: default, primary, ghost, danger; `size`; `icon`). It knows nothing about inboxes: give it an `onClick`, or `asChild` to style your own element, like Radix (`<Button asChild><a href="mailto:…">Reply</a></Button>`). Core adds no Reply button; add one like this where it makes sense.
 - `InboxActions`: a row for buttons. `<pre>` inside the detail gets code styling.
 - `inboxText(value)`: a stored value as display text.
 

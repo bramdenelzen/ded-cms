@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Mail } from "lucide-react";
 import type { CollectionField } from "../shared/fields";
 import type { InboxDetailProps } from "../shared/config";
 
@@ -12,6 +11,8 @@ import type { InboxDetailProps } from "../shared/config";
  */
 
 export type { InboxDetailProps };
+/** The admin's button. `variant`: default, primary, ghost, danger. `asChild` styles a link instead. */
+export { Button, type ButtonProps } from "./ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,7 +25,7 @@ export function inboxText(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/** A row of buttons, e.g. a `ReplyButton`. */
+/** A row of buttons. */
 export function InboxActions({ children }: { children: ReactNode }) {
   return <div className="row inbox-actions">{children}</div>;
 }
@@ -64,17 +65,5 @@ export function InboxFields({
       })}
       {children}
     </dl>
-  );
-}
-
-/** Opens the marketer's mail app to answer `email`. Renders nothing if it isn't a valid address. */
-export function ReplyButton({ email, subject, children = "Reply" }: { email: unknown; subject?: string; children?: ReactNode }) {
-  const to = inboxText(email).trim();
-  if (!EMAIL_RE.test(to)) return null;
-  const query = subject ? `?subject=${encodeURIComponent(subject)}` : "";
-  return (
-    <a className="btn btn-primary" href={`mailto:${to}${query}`}>
-      <Mail /> {children}
-    </a>
   );
 }

@@ -1,14 +1,21 @@
 "use client";
 
-import { InboxActions, InboxFields, ReplyButton, type InboxDetailProps } from "@bramdenelzen/ded-cms/inbox";
+import { Button, InboxActions, InboxFields, type InboxDetailProps } from "@bramdenelzen/ded-cms/inbox";
 
 /** Contact form messages: a Reply button to the sender, then every field. */
 export function ContactDetail({ entry, fields }: InboxDetailProps) {
+  const email = typeof entry.data.email === "string" ? entry.data.email.trim() : "";
   return (
     <>
-      <InboxActions>
-        <ReplyButton email={entry.data.email} subject="Re: your message" />
-      </InboxActions>
+      {email && (
+        <InboxActions>
+          <Button variant="primary" asChild>
+            <a href={`mailto:${email}?subject=${encodeURIComponent("Re: your message")}`}>
+              Reply
+            </a>
+          </Button>
+        </InboxActions>
+      )}
       <InboxFields entry={entry} fields={fields} />
     </>
   );

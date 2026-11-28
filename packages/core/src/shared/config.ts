@@ -145,7 +145,7 @@ export interface InboxOptions {
   /**
    * Your own view of one message, rendered below the core header (title, date, Mark unread,
    * Delete). Must be a client component: export it from a "use client" file. Build it with
-   * `InboxFields`, `InboxField`, `InboxActions` and `ReplyButton` from
+   * `InboxFields`, `InboxField`, `InboxActions` and `Button` from
    * "@bramdenelzen/ded-cms/inbox". Default: every field as plain text.
    * Entry data is input from strangers: never render it as raw HTML.
    */

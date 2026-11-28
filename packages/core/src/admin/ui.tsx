@@ -1,5 +1,6 @@
 "use client";
 
+import { Slot } from "@radix-ui/react-slot";
 import {
   createContext,
   useCallback,
@@ -82,12 +83,18 @@ export function useToasts() {
 
 /* ---------- Buttons ---------- */
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "ghost" | "danger" | "default";
   size?: "sm" | "md";
+  /** Square button that holds only an icon. Give it an `aria-label`. */
   icon?: boolean;
+  /**
+   * Render the single child element (a link, a router Link…) with the button's styles and
+   * props instead of a `<button>`, like Radix's `asChild`: `<Button asChild><a href="…">Reply</a></Button>`.
+   */
+  asChild?: boolean;
 };
-export function Button({ variant = "default", size = "md", icon, className = "", ...rest }: BtnProps) {
+export function Button({ variant = "default", size = "md", icon, asChild, className = "", ...rest }: ButtonProps) {
   const cls = [
     "btn",
     variant !== "default" && `btn-${variant}`,
@@ -97,6 +104,7 @@ export function Button({ variant = "default", size = "md", icon, className = "",
   ]
     .filter(Boolean)
     .join(" ");
+  if (asChild) return <Slot className={cls} {...rest} />;
   return <button type="button" className={cls} {...rest} />;
 }
 
