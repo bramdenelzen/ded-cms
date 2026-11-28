@@ -119,16 +119,25 @@ export interface CodeCollectionDefinition {
   /** "global" is a single document (site settings), "collection" holds many entries. */
   kind?: "collection" | "global";
   fields: Record<string, Omit<CollectionField, "key" | "label"> & { label?: string }>;
+  /**
+   * How the admin shows this collection. "hidden" (default): not at all.
+   * "inbox": a read-only inbox for marketers (newest first, unread markers, delete), for
+   * form submissions and other data the site writes. The schema stays in code.
+   */
+  admin?: "hidden" | "inbox";
 }
 
 /**
  * A collection owned by developers. It is stored in Postgres like any other collection,
- * but hidden from the admin panel. Use it for data the site logic depends on
- * (form submissions, redirects, feature flags).
+ * hidden from the admin panel unless `admin: "inbox"`. Use it for data the site logic
+ * depends on (form submissions, redirects, feature flags).
  */
 export function defineCollection(def: CodeCollectionDefinition): CodeCollectionDefinition {
   if (!/^[a-z][a-z0-9-]*$/.test(def.slug)) {
     throw new Error(`ded-cms: collection slug "${def.slug}" must be kebab-case`);
+  }
+  if (def.admin === "inbox" && def.kind === "global") {
+    throw new Error(`ded-cms: collection "${def.slug}" is a global and can't be an inbox`);
   }
   return def;
 }

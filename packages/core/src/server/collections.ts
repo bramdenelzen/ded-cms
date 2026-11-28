@@ -556,8 +556,9 @@ export async function syncCodeCollections(defs: CodeCollectionDefinition[]) {
       continue;
     }
     await sql()`
-      insert into cms_collections (slug, name, kind, source, fields)
-      values (${d.slug}, ${d.name}, ${d.kind ?? "collection"}, 'code', ${sql().json(fields as any)})
-      on conflict (slug) do update set name = excluded.name, kind = excluded.kind, fields = excluded.fields, updated_at = now()`;
+      insert into cms_collections (slug, name, kind, source, fields, admin_view)
+      values (${d.slug}, ${d.name}, ${d.kind ?? "collection"}, 'code', ${sql().json(fields as any)}, ${d.admin ?? "hidden"})
+      on conflict (slug) do update set name = excluded.name, kind = excluded.kind, fields = excluded.fields,
+        admin_view = excluded.admin_view, updated_at = now()`;
   }
 }

@@ -9,6 +9,7 @@ export default defineConfig({
     defineCollection({
       slug: "contact-messages",
       name: "Contact messages",
+      admin: "inbox",
       fields: {
         name: { type: "text", required: true },
         email: { type: "text", required: true },

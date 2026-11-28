@@ -5,6 +5,7 @@ import { HttpError, SESSION_COOKIE, can, type Role, type User } from "./auth";
 import * as cols from "./collections";
 import * as pages from "./pages";
 import * as media from "./media";
+import * as inbox from "./inbox";
 import { ensureMigrated } from "./db";
 import { resolveProps } from "./resolve";
 
@@ -204,6 +205,23 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
         return resolveProps(b.nodes ?? [], components, { draft: true, entry });
       },
     ],
+
+    /* inboxes (code collections with admin: "inbox") */
+    ["GET", "inbox", "viewer", () => inbox.listInboxes()],
+    [
+      "GET",
+      "inbox/:slug",
+      "viewer",
+      ({ parts, url }) =>
+        inbox.listInboxEntries(parts[1], {
+          q: url.searchParams.get("q") ?? undefined,
+          limit: Number(url.searchParams.get("limit")) || undefined,
+          offset: Number(url.searchParams.get("offset")) || undefined,
+        }),
+    ],
+    ["POST", "inbox/:slug/:id/read", "viewer", ({ parts }) => inbox.setRead(parts[1], parts[2], true)],
+    ["POST", "inbox/:slug/:id/unread", "viewer", ({ parts }) => inbox.setRead(parts[1], parts[2], false)],
+    ["DELETE", "inbox/:slug/:id", "editor", ({ parts }) => inbox.deleteInboxEntry(parts[1], parts[2])],
 
     /* media */
     ["GET", "media", "viewer", ({ url }) => media.listMedia({ q: url.searchParams.get("q") ?? undefined })],

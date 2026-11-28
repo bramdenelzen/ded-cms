@@ -2,9 +2,9 @@
 
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Database, FileText, Globe, Image as ImageIcon, LogOut, Settings, Users as UsersIcon } from "lucide-react";
+import { Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Settings, Users as UsersIcon } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
-import { api, type Collection, type User } from "./api";
+import { api, type Collection, type Inbox, type User } from "./api";
 import { BASE, Button, Ctx, FormField, Link, Loading, href, useToasts, type AdminCtx } from "./ui";
 import { PagesList } from "./views/pages";
 import { PageEditor } from "./views/editor";
@@ -13,11 +13,13 @@ import { SchemaEditor } from "./views/schema";
 import { EntryEdit } from "./views/entry";
 import { MediaLibrary } from "./views/media";
 import { UsersView, AccountView } from "./views/users";
+import { InboxView } from "./views/inbox";
 
 /** The whole admin panel. Mount it from `app/(cms)/admin/[[...path]]/page.tsx`. */
 export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
   const [state, setState] = useState<{ user: User | null; needsSetup: boolean } | null>(null);
   const [collections, setCollections] = useState<Collection[]>([]);
+  const [inboxes, setInboxes] = useState<Inbox[]>([]);
   const { toast, view: toasts } = useToasts();
 
   useEffect(() => {
@@ -30,9 +32,19 @@ export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
   const refreshCollections = useCallback(async () => {
     setCollections(await api.get<Collection[]>("collections"));
   }, []);
+  const refreshInboxes = useCallback(async () => {
+    setInboxes(await api.get<Inbox[]>("inbox"));
+  }, []);
   useEffect(() => {
     if (state?.user) refreshCollections().catch(() => {});
   }, [state?.user, refreshCollections]);
+  // Inboxes fill up while the admin is open (form submissions), so poll the unread counts.
+  useEffect(() => {
+    if (!state?.user) return;
+    refreshInboxes().catch(() => {});
+    const t = setInterval(() => refreshInboxes().catch(() => {}), 60_000);
+    return () => clearInterval(t);
+  }, [state?.user, refreshInboxes]);
 
   if (!state) return <Loading />;
   if (!state.user) {
@@ -50,6 +62,8 @@ export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
     setUser: (user) => setState({ user, needsSetup: false }),
     collections,
     refreshCollections,
+    inboxes,
+    refreshInboxes,
     toast,
   };
 
@@ -63,6 +77,7 @@ export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
   else if (section === "collections" && a && b) content = <EntryEdit slug={a} id={b === "new" ? null : b} />;
   else if (section === "collections" && a) content = <CollectionView slug={a} />;
   else if (section === "collections") content = <CollectionsList />;
+  else if (section === "inbox" && a) content = <InboxView slug={a} />;
   else if (section === "media") content = <MediaLibrary />;
   else if (section === "users") content = <UsersView />;
   else if (section === "account") content = <AccountView />;
@@ -80,7 +95,7 @@ function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const ctx = useContextSafe();
-  const { meta, user, collections } = ctx;
+  const { meta, user, collections, inboxes } = ctx;
   const current = (to: string) => (pathname === href(to) || pathname.startsWith(href(to) + "/") ? "page" : undefined);
   const lists = collections.filter((c) => c.kind === "collection");
   const globals = collections.filter((c) => c.kind === "global");
@@ -97,6 +112,17 @@ function Shell({ children }: { children: ReactNode }) {
         <Link to="media" className="nav-link" aria-current={current("media")}>
           <ImageIcon /> Media
         </Link>
+        {inboxes.length > 0 && <div className="nav-label">Inbox</div>}
+        {inboxes.map((i) => (
+          <Link key={i.slug} to={`inbox/${i.slug}`} className="nav-link" aria-current={current(`inbox/${i.slug}`)}>
+            <InboxIcon /> <span className="nav-text">{i.name}</span>
+            {i.unread > 0 && (
+              <span className="nav-count" aria-label={`${i.unread} unread`}>
+                {i.unread}
+              </span>
+            )}
+          </Link>
+        ))}
         <div className="nav-label">Collections</div>
         {lists.map((c) => (
           <Link key={c.slug} to={`collections/${c.slug}`} className="nav-link" aria-current={current(`collections/${c.slug}`)}>
