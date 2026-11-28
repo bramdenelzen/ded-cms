@@ -303,7 +303,8 @@ function propsReferenceField(props: unknown, slug: string, key: string) {
     (o) =>
       o.collection === slug &&
       ((Array.isArray(o.filters) && o.filters.some((f: any) => f?.field === key)) ||
-        (o.sort as any)?.field === key),
+        (o.sort as any)?.field === key ||
+        (!!o.map && typeof o.map === "object" && Object.values(o.map).includes(key))),
   );
 }
 
@@ -454,7 +455,7 @@ export function entryUrl(
 export function toPublicEntry(c: Collection, e: EntryRecord, draft: boolean): Entry | null {
   const data = draft ? e.data : e.publishedData;
   if (!data) return null;
-  return { id: e.id, collection: c.slug, slug: e.slug, url: entryUrl(c, e.slug, draft), data, publishedAt: e.publishedAt };
+  return { id: e.id, collection: c.slug, slug: e.slug, url: entryUrl(c, e.slug, draft), data, fields: {}, publishedAt: e.publishedAt };
 }
 
 export interface SitemapItem {

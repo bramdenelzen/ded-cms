@@ -112,14 +112,41 @@ TypeScript checks that the component's props match the fields: if `tone` offered
 
 All builders accept `label`, `description` (help text) and `required`.
 
-`Entry` is `{ id, collection, slug, url, data, publishedAt }`. `url` is set when the collection has its own pages. `data` follows the marketer's schema, so type it with all-optional fields:
+`Entry` is `{ id, collection, slug, url, data, fields, publishedAt }`. `url` is set when the collection has its own pages. `data` follows the marketer's schema, so type it with all-optional fields:
 
 ```ts
 type Post = { title?: string; excerpt?: string; cover?: ImageValue | null };
 (posts as Entry<Post>[]).map((p) => p.data.title ?? "Untitled");
 ```
 
-Sample `Entry[]` objects can go straight into `examples` so the gallery shows a realistic preview (see `post-list/definition.ts`).
+### Let marketers pick what each item shows (`map`)
+
+Don't hardcode keys like `post.data.cover`: marketers own the schema and may call it `image` or `photo`. Declare a `map` instead. Each slot gets a dropdown in the editor ("Show in each item") listing the collection's compatible fields, and the server puts the values in `entry.fields`, typed:
+
+```ts
+posts: f.collectionQuery({
+  map: {
+    title: { kind: "text", default: ["title", "name"] },
+    description: { kind: "text", label: "Description", default: ["excerpt", "description"] },
+    image: { kind: "image", default: "cover" },
+    date: { kind: "date", default: "date" },
+  },
+}),
+// component props: posts: Entry<Record<string, unknown>, { title: string; description: string; image: ImageValue | null; date: string }>[]
+```
+
+| `kind` | Value in `entry.fields` | Collection field types offered |
+| --- | --- | --- |
+| `text` | `string` | text, textarea, select |
+| `richText` | `string` (Markdown) | richText, textarea, text |
+| `date` | `string` | date |
+| `image` | `ImageValue \| null` | image |
+| `number` | `number \| null` | number |
+| `boolean` | `boolean` | boolean |
+
+`default` is used until the marketer picks something; the first key that exists with a compatible type wins. A slot set to "Nothing" (or with no match) gets the empty value. `f.entry()` takes the same `map`. Slot names are stored with the page, so treat them like field keys: never rename them.
+
+Sample `Entry[]` objects (with `fields` filled in) can go straight into `examples` so the gallery shows a realistic preview (see `post-list/definition.ts`).
 
 ## Slots: components inside components
 

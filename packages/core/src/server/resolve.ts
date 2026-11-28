@@ -1,6 +1,7 @@
 import type { ComponentMeta, Node } from "../shared/config";
-import type { CollectionQueryValue, Entry, EntryRefValue, Field, FieldMap } from "../shared/fields";
-import { findEntryById, queryEntries } from "./collections";
+import type { CollectionQueryValue, Entry, EntryMap, EntryMapValueChoice, EntryRefValue, Field, FieldMap } from "../shared/fields";
+import { entryMapEmpty, entryMapFieldKey } from "../shared/fields";
+import { findEntryById, getCollection, queryEntries } from "./collections";
 import { walk } from "../shared/tree";
 
 export interface ResolveContext {
@@ -36,12 +37,13 @@ async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): 
     case "collectionQuery": {
       const q = value as CollectionQueryValue | null;
       if (!q?.collection) return [];
-      return queryEntries(q, { draft: ctx.draft });
+      return applyMap(await queryEntries(q, { draft: ctx.draft }), q.collection, field.map, q.map);
     }
     case "entry": {
       const ref = value as EntryRefValue | null;
       if (!ref?.collection || !ref.id) return null;
-      return findEntryById(ref.collection, ref.id, { draft: ctx.draft });
+      const entry = await findEntryById(ref.collection, ref.id, { draft: ctx.draft });
+      return entry ? (await applyMap([entry], ref.collection, field.map, ref.map))[0] : null;
     }
     case "list": {
       if (!Array.isArray(value)) return [];
@@ -58,6 +60,17 @@ async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): 
     default:
       return value;
   }
+}
+
+/** Fill `entry.fields` with the collection fields the marketer picked for each slot of the field's map. */
+async function applyMap(entries: Entry[], collection: string, map: EntryMap | undefined, choice: EntryMapValueChoice | undefined): Promise<Entry[]> {
+  if (!map || entries.length === 0) return entries;
+  const c = await getCollection(collection).catch(() => null);
+  const keys = Object.entries(map).map(([slot, def]) => [slot, def, entryMapFieldKey(def, choice?.[slot], c?.fields ?? [])] as const);
+  return entries.map((e) => ({
+    ...e,
+    fields: Object.fromEntries(keys.map(([slot, def, key]) => [slot, (key ? e.data[key] : undefined) ?? entryMapEmpty(def.kind)])),
+  }));
 }
 
 /**

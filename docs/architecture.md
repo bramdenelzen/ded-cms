@@ -51,7 +51,7 @@ The iframe isolates the site's CSS from the admin's CSS. Drag and drop uses nati
 `DELETE /api/cms/collections/:slug/fields/:key` refuses (409) while the field is in use:
 
 - any entry has a non-empty value in `data` or `published_data` (empty = `null`, `""`, `[]`, `false`)
-- any page filters or sorts on it in a collection query, or a template binds a prop to it
+- any page filters, sorts or explicitly shows it (a `map` choice) in a collection query or entry pick, or a template binds a prop to it
 - it is the collection's title field
 
 `GET …/fields/:key/usage` returns the same report for the UI. Archiving a field hides it from forms but keeps its data. Changing a field's type is blocked by the same check. Deleting a collection requires zero entries and no page references.

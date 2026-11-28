@@ -4,9 +4,14 @@ import { useEffect, useId, useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, Copy, Image as ImageIcon, Link2, Plus, Trash2, Upload, X } from "lucide-react";
 import {
   defaultProps,
+  entryMapFieldKey,
+  ENTRY_MAP_COMPATIBLE,
   fieldLabel,
+  titleCase,
   type CollectionField,
   type CollectionQueryValue,
+  type EntryMap,
+  type EntryMapValueChoice,
   type EntryRefValue,
   type Field,
   type FieldMap,
@@ -143,9 +148,9 @@ function Control({
     case "list":
       return <ListInput field={field} value={(value as Record<string, unknown>[]) ?? []} onChange={onChange} bind={bind} />;
     case "collectionQuery":
-      return <CollectionQueryInput id={id} locked={field.collection} value={value as CollectionQueryValue | null} onChange={onChange} />;
+      return <CollectionQueryInput id={id} locked={field.collection} map={field.map} value={value as CollectionQueryValue | null} onChange={onChange} />;
     case "entry":
-      return <EntryInput id={id} locked={field.collection} value={value as EntryRefValue | null} onChange={onChange} />;
+      return <EntryInput id={id} locked={field.collection} map={field.map} value={value as EntryRefValue | null} onChange={onChange} />;
   }
 }
 
@@ -238,11 +243,13 @@ function ListInput({
 function CollectionQueryInput({
   id,
   locked,
+  map,
   value,
   onChange,
 }: {
   id: string;
   locked?: string;
+  map?: EntryMap;
   value: CollectionQueryValue | null;
   onChange: (v: CollectionQueryValue | null) => void;
 }) {
@@ -315,15 +322,64 @@ function CollectionQueryInput({
             <input className="input" type="number" min={1} max={100} style={{ width: 80 }} value={v.limit ?? 3} onChange={(e) => onChange({ ...v, limit: Number(e.target.value) || 1 })} />
             entries
           </label>
+          {map && <EntryMapInput map={map} fields={col.fields} value={v.map} onChange={(m) => onChange({ ...v, map: m })} />}
         </>
       )}
     </div>
   );
 }
 
+/** One dropdown per slot of a component's entry map: which collection field fills it. */
+function EntryMapInput({
+  map,
+  fields,
+  value,
+  onChange,
+}: {
+  map: EntryMap;
+  fields: CollectionField[];
+  value: EntryMapValueChoice | undefined;
+  onChange: (v: EntryMapValueChoice) => void;
+}) {
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <span className="small muted">Show in each item</span>
+      {Object.entries(map).map(([slot, def]) => {
+        const options = fields.filter((f) => !f.archived && ENTRY_MAP_COMPATIBLE[def.kind].includes(f.type));
+        const selected = entryMapFieldKey(def, value?.[slot], fields) ?? "";
+        return (
+          <label key={slot} className="row small" style={{ justifyContent: "space-between" }}>
+            <span>{def.label ?? titleCase(slot)}</span>
+            <select className="select" style={{ width: "60%" }} value={selected} onChange={(e) => onChange({ ...value, [slot]: e.target.value })}>
+              <option value="">Nothing</option>
+              {options.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ---------- Single entry ---------- */
 
-function EntryInput({ id, locked, value, onChange }: { id: string; locked?: string; value: EntryRefValue | null; onChange: (v: EntryRefValue | null) => void }) {
+function EntryInput({
+  id,
+  locked,
+  map,
+  value,
+  onChange,
+}: {
+  id: string;
+  locked?: string;
+  map?: EntryMap;
+  value: EntryRefValue | null;
+  onChange: (v: EntryRefValue | null) => void;
+}) {
   const { collections } = useAdmin();
   const list = collections.filter((c) => c.kind === "collection");
   const slug = value?.collection ?? locked ?? "";
@@ -350,7 +406,7 @@ function EntryInput({ id, locked, value, onChange }: { id: string; locked?: stri
         </select>
       )}
       {slug && (
-        <select className="select" aria-label="Entry" value={value?.id ?? ""} onChange={(e) => onChange({ collection: slug, id: e.target.value })}>
+        <select className="select" aria-label="Entry" value={value?.id ?? ""} onChange={(e) => onChange({ ...value, collection: slug, id: e.target.value })}>
           <option value="">Choose an entry…</option>
           {entries.map((e) => (
             <option key={e.id} value={e.id}>
@@ -360,6 +416,7 @@ function EntryInput({ id, locked, value, onChange }: { id: string; locked?: stri
           ))}
         </select>
       )}
+      {map && col && <EntryMapInput map={map} fields={col.fields} value={value?.map} onChange={(m) => onChange({ collection: slug, id: value?.id ?? "", map: m })} />}
     </div>
   );
 }

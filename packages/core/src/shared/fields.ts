@@ -65,19 +65,49 @@ export interface ListField<F extends FieldMap = FieldMap> extends BaseField {
   default?: InferFields<F>[];
 }
 /**
+ * What a component shows from each entry, e.g. a card's title, description and image.
+ * The marketer picks which collection field fills each slot; the result arrives as `entry.fields`.
+ */
+export type EntryMapKind = "text" | "richText" | "date" | "image" | "number" | "boolean";
+export interface EntryMapSlot {
+  kind: EntryMapKind;
+  label?: string;
+  /** Collection field key(s) used when the marketer picked nothing; the first one that exists wins. */
+  default?: string | readonly string[];
+}
+export type EntryMap = Record<string, EntryMapSlot>;
+
+/** Which collection field types can fill a slot of each kind. */
+export const ENTRY_MAP_COMPATIBLE: Record<EntryMapKind, readonly CollectionFieldType[]> = {
+  text: ["text", "textarea", "select"],
+  richText: ["richText", "textarea", "text"],
+  date: ["date"],
+  image: ["image"],
+  number: ["number"],
+  boolean: ["boolean"],
+};
+
+type EntryMapValue<K> = K extends "image" ? ImageValue | null : K extends "number" ? number | null : K extends "boolean" ? boolean : string;
+export type InferEntryMap<M extends EntryMap> = { [K in keyof M]: EntryMapValue<M[K]["kind"]> };
+
+/**
  * Lets a marketer pick a collection plus filter, sort and limit.
  * Resolves to an array of entries at render time.
  */
-export interface CollectionQueryField extends BaseField {
+export interface CollectionQueryField<M extends EntryMap = EntryMap> extends BaseField {
   type: "collectionQuery";
   /** Lock the query to one collection slug. Leave empty to let the marketer pick. */
   collection?: string;
   defaultLimit?: number;
+  /** Slots the marketer fills with collection fields; resolved into `entry.fields`. */
+  map?: M;
 }
 /** Lets a marketer pick one entry. Resolves to the entry (or null). */
-export interface EntryField extends BaseField {
+export interface EntryField<M extends EntryMap = EntryMap> extends BaseField {
   type: "entry";
   collection?: string;
+  /** Slots the marketer fills with collection fields; resolved into `entry.fields`. */
+  map?: M;
 }
 
 export type Field =
@@ -91,8 +121,8 @@ export type Field =
   | ImageField
   | LinkField
   | ListField<any>
-  | CollectionQueryField
-  | EntryField;
+  | CollectionQueryField<any>
+  | EntryField<any>;
 
 export type FieldType = Field["type"];
 export type FieldMap = Record<string, Field>;
@@ -113,27 +143,36 @@ export interface LinkValue {
   newTab?: boolean;
 }
 
-/** An entry as components receive it. `data` follows the marketer-defined schema. */
-export interface Entry<D = Record<string, unknown>> {
+/**
+ * An entry as components receive it. `data` follows the marketer-defined schema;
+ * `fields` holds the slots of the field's `map`, filled from the fields the marketer picked.
+ */
+export interface Entry<D = Record<string, unknown>, F = Record<string, unknown>> {
   id: string;
   collection: string;
   slug: string | null;
   /** Public URL when the collection has its own pages, otherwise null. */
   url: string | null;
   data: D;
+  fields: F;
   publishedAt: string | null;
 }
+
+/** The marketer's choice per map slot: a collection field key, or "" for nothing. */
+export type EntryMapValueChoice = Record<string, string>;
 
 export interface CollectionQueryValue {
   collection: string;
   filters?: { field: string; op: "eq" | "neq" | "contains"; value: string }[];
   sort?: { field: string; dir: "asc" | "desc" };
   limit?: number;
+  map?: EntryMapValueChoice;
 }
 
 export interface EntryRefValue {
   collection: string;
   id: string;
+  map?: EntryMapValueChoice;
 }
 
 /** Template pages can bind a prop to a field of the current entry. */
@@ -155,10 +194,10 @@ type FieldValue<F> = F extends TextField | TextareaField | RichTextField | DateF
             ? LinkValue | null
             : F extends ListField<infer M>
               ? InferFields<M>[]
-              : F extends CollectionQueryField
-                ? Entry[]
-                : F extends EntryField
-                  ? Entry | null
+              : F extends CollectionQueryField<infer M>
+                ? Entry<Record<string, unknown>, InferEntryMap<M>>[]
+                : F extends EntryField<infer M>
+                  ? Entry<Record<string, unknown>, InferEntryMap<M>> | null
                   : unknown;
 
 /** The props a component receives, inferred from its fields. */
@@ -181,11 +220,11 @@ export const f = {
   image: (o: Omit<ImageField, "type"> = {}): ImageField => ({ type: "image", ...o }),
   link: (o: Omit<LinkField, "type"> = {}): LinkField => ({ type: "link", ...o }),
   list: <M extends FieldMap>(o: Omit<ListField<M>, "type">): ListField<M> => ({ type: "list", ...o }),
-  collectionQuery: (o: Omit<CollectionQueryField, "type"> = {}): CollectionQueryField => ({
+  collectionQuery: <const M extends EntryMap = {}>(o: Omit<CollectionQueryField<M>, "type"> = {}): CollectionQueryField<M> => ({
     type: "collectionQuery",
     ...o,
   }),
-  entry: (o: Omit<EntryField, "type"> = {}): EntryField => ({ type: "entry", ...o }),
+  entry: <const M extends EntryMap = {}>(o: Omit<EntryField<M>, "type"> = {}): EntryField<M> => ({ type: "entry", ...o }),
 };
 
 /** Field types a marketer can use in the collection builder. */
@@ -269,4 +308,24 @@ export function collectionFieldToField(cf: CollectionField): Field {
     default:
       return { ...base, type: cf.type } as Field;
   }
+}
+
+/**
+ * Which collection field fills a map slot: the marketer's choice if it is still a compatible field,
+ * else the first compatible default, else none (null).
+ */
+export function entryMapFieldKey(
+  slot: EntryMapSlot,
+  choice: string | undefined,
+  fields: readonly Pick<CollectionField, "key" | "type" | "archived">[],
+): string | null {
+  const ok = (key: string) => fields.some((f) => f.key === key && !f.archived && ENTRY_MAP_COMPATIBLE[slot.kind].includes(f.type));
+  if (choice !== undefined) return choice && ok(choice) ? choice : null;
+  const defaults = slot.default === undefined ? [] : typeof slot.default === "string" ? [slot.default] : slot.default;
+  return defaults.find(ok) ?? null;
+}
+
+/** The empty value of a map slot, used when no field is picked or the entry has no value. */
+export function entryMapEmpty(kind: EntryMapKind): unknown {
+  return kind === "image" || kind === "number" ? null : kind === "boolean" ? false : "";
 }
