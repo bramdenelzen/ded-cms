@@ -65,3 +65,18 @@ pnpm seed
 | `pnpm build` / `pnpm start` | Production build and server |
 | `pnpm typecheck` | Type-check every package |
 | `pnpm seed` | Demo content through the API (app must be running) |
+
+## Publishing `@ded-cms/core`
+
+The package is built to JavaScript and type declarations on pack (`packages/core/scripts/build.mjs`); inside this monorepo the example app keeps using the TypeScript source directly.
+
+```bash
+git checkout main && git pull
+pnpm install
+cd packages/core
+npm version patch          # or minor / major; bumps package.json
+npm login                  # once
+pnpm publish --access public
+```
+
+Use `pnpm publish`, not `npm publish`: pnpm swaps `exports` for the `publishConfig.exports` that point at `dist/`. Run `pnpm pack` first to inspect the tarball without publishing.
