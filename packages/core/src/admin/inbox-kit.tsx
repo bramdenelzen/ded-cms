@@ -14,8 +14,6 @@ export type { InboxDetailProps };
 /** The admin's button. `variant`: default, primary, ghost, danger. `asChild` styles a link instead. */
 export { Button, type ButtonProps } from "./ui";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /** Turns a stored value into display text. Media and links show their URL. */
 export function inboxText(v: unknown): string {
   if (v == null) return "";
@@ -59,7 +57,7 @@ export function InboxFields({
         const value = inboxText(entry.data[f.key]);
         return (
           <InboxField key={f.key} label={f.label}>
-            {!value ? null : EMAIL_RE.test(value.trim()) ? <a href={`mailto:${value.trim()}`}>{value}</a> : value}
+            {value || null}
           </InboxField>
         );
       })}
