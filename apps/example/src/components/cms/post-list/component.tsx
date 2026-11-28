@@ -18,14 +18,26 @@ export function PostList({ posts, layout, emptyText }: PostListProps) {
         <p className={styles.empty}>{emptyText}</p>
       ) : (
         <div className={`${styles.posts} ${layout === "list" ? styles.list : ""}`}>
-          {(posts as Entry<Post>[]).map((post) => (
-            <a key={post.id} className={styles.card} href={post.url ?? "#"}>
-              <div className={styles.thumb} style={post.data.cover?.url ? { backgroundImage: `url("${post.data.cover.url}")` } : undefined} />
-              {post.data.date && <span className={styles.date}>{formatDate(post.data.date)}</span>}
-              <h3 className={styles.title}>{post.data.title ?? "Untitled"}</h3>
-              {post.data.excerpt && <p className={styles.excerpt}>{post.data.excerpt}</p>}
-            </a>
-          ))}
+          {(posts as Entry<Post>[]).map((post) => {
+            const content = (
+              <>
+                <div className={styles.thumb} style={post.data.cover?.url ? { backgroundImage: `url("${post.data.cover.url}")` } : undefined} />
+                {post.data.date && <span className={styles.date}>{formatDate(post.data.date)}</span>}
+                <h3 className={styles.title}>{post.data.title ?? "Untitled"}</h3>
+                {post.data.excerpt && <p className={styles.excerpt}>{post.data.excerpt}</p>}
+              </>
+            );
+            // url is null until the collection has its own pages (base path + published template).
+            return post.url ? (
+              <a key={post.id} className={styles.card} href={post.url}>
+                {content}
+              </a>
+            ) : (
+              <div key={post.id} className={styles.card}>
+                {content}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
