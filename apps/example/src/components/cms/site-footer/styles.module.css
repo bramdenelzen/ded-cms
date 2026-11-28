@@ -1,0 +1,39 @@
+.footer {
+  border-top: 1px solid var(--line);
+  padding: 48px 0 32px;
+  margin-top: 64px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 32px;
+  margin-bottom: 32px;
+}
+.heading {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  margin-bottom: 12px;
+}
+.heading a {
+  text-decoration: none;
+}
+.links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.links a {
+  text-decoration: none;
+}
+.links a:hover {
+  color: var(--ink);
+}
+.small {
+  margin: 0;
+}

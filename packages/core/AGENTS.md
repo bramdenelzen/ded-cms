@@ -107,6 +107,7 @@ TypeScript checks that the component's props match the fields: if `tone` offered
 | `f.image()` | `ImageValue \| null` | media library picker | `{ id, url, alt, width, height }` |
 | `f.link()` | `LinkValue \| null` | label + URL + new tab | `{ href, label, newTab? }` |
 | `f.list({ fields })` | `Array<{...}>` | repeatable rows | `itemLabel` names the field used as row title |
+| `f.menu({ depth })` | `MenuItem[]` | nested menu tree | Navigation with dropdowns. `depth` levels, default 3. See "Site layout". |
 | `f.collectionQuery()` | `Entry[]` | collection + filters + sort + limit | Resolved on the server before render. `collection: "blog"` locks it to one collection. |
 | `f.entry()` | `Entry \| null` | pick one entry | `collection` locks it. |
 
@@ -191,6 +192,35 @@ Entries are live only when the entry is published, has a slug, and the template 
 
 `cms.sitemap` lists every published page and every live entry (pages and templates marked "hide from search engines" are left out). `app/sitemap.ts` is one line: `export default cms.sitemap`. URLs use `siteUrl` from the config, or the host of the request when it isn't set. Everything that reads marketer data runs per request (the core calls Next's `connection()`), because content changes without a deploy and the production build has no database. Do not use `generateStaticParams` for CMS routes for the same reason.
 
+## Site layout: header, footer and navigation
+
+Marketers own the whole frame of the site, not only the pages. In the admin, **Pages → Site layout** opens the same visual editor on a special page with one built-in block, **Page content**, where each page renders. Components above it form the header, components below it the footer. It can be moved but not removed, and it only exists in the layout. Nothing shows until the layout is published; without one, pages render bare.
+
+The app wires it once, in `app/(site)/layout.tsx`:
+
+```tsx
+<html lang="en">
+  <body>
+    <cms.Layout>{children}</cms.Layout>
+  </body>
+</html>
+```
+
+Developers supply the header and footer as ordinary components (see `site-header/` and `site-footer/` in the example app). Use `allowIn: { slots: false }` so they can't be dropped inside sections.
+
+### Menus (`f.menu`)
+
+`f.menu({ depth: 3 })` gives marketers a tree editor: add items, add items to an item's dropdown, move them up and down, in and out of dropdowns, up to `depth` levels. The component receives `MenuItem[]`:
+
+```ts
+interface MenuItem { id: string; label: string; href: string; newTab?: boolean; children: MenuItem[] }
+```
+
+- `href` is `""` for an item that only opens its dropdown. Render it as a `<button>`, not a link.
+- The value is cleaned before render: unsafe URLs (`javascript:` and similar) become `#`, and items deeper than `depth` are dropped.
+- Interactive menus need state (open dropdowns, Escape, click outside, the mobile toggle). Put that part in its own `"use client"` file in the component folder, as `site-header/nav-menu.tsx` does, and keep `component.tsx` plain.
+- A footer can use the same field with `depth: 2`: top-level items are column headings, their dropdown items the links.
+
 ## Collections defined in code
 
 For data the site logic depends on (form submissions, redirects), define a collection in `cms.config.ts`:
@@ -235,6 +265,7 @@ The app only wires the CMS into Next.js. All CMS behaviour lives in `@ded-cms/co
 | `app/(site)/[[...slug]]/page.tsx` | `export default cms.Page` and `export const generateMetadata = cms.generateMetadata` |
 | `app/sitemap.ts` | `export default cms.sitemap` |
 | `app/robots.ts` | `export default cms.robots` |
+| `app/(site)/layout.tsx` | `<html><body><cms.Layout>{children}</cms.Layout></body></html>` plus the site CSS |
 | `app/(preview)/layout.tsx` | Root layout for the editor canvas: imports the site CSS, no header or footer |
 | `app/(preview)/cms-preview/page.tsx` | `"use client"` page rendering `<PreviewRoot components={components} />` |
 
@@ -260,6 +291,7 @@ What `createCms(config)` returns:
 | --- | --- |
 | `handlers` | `{ GET, POST, PATCH, PUT, DELETE }` for the API route |
 | `Page`, `generateMetadata` | Default export and `generateMetadata` of the site catch-all |
+| `Layout` | Wraps `{children}` in the site's root layout: renders the published site layout |
 | `AdminPage` | Default export of the admin catch-all |
 | `sitemap`, `robots` | Default exports of `app/sitemap.ts` and `app/robots.ts` |
 | `renderPage(slug)`, `metadata(slug)` | Lower-level versions of `Page` / `generateMetadata`, for a custom catch-all. `renderPage` returns `null` when nothing lives at the path. |
@@ -271,7 +303,8 @@ What `createCms(config)` returns:
 - **Your components, `cms.config.ts` and site CSS.** That is the client's own code.
 - **The route files above.** Next.js only discovers routes inside the app's `app/` folder, so each needs a file, but each is a re-export.
 - **`app/(preview)/cms-preview/page.tsx`.** Components hold render functions, which can't be passed from a Server Component to a Client Component. The client page has to import your `components` itself, so it can't live in the package.
-- **Site chrome** (`app/(site)/layout.tsx`, `not-found.tsx`): header, footer and 404 are the site's design. Read globals with `cms.getGlobal` there.
+- **The `<html>` and `<body>` of the site layout**, and its CSS import. The header and footer inside it come from the CMS (`cms.Layout`).
+- **`not-found.tsx`**: the 404 text is the site's own; it renders inside the CMS header and footer.
 - **Route segment config** such as `export const runtime` or `maxDuration`, if you need it: Next reads these as literals from the route file and does not follow re-exports.
 
 ## White-labeling the admin

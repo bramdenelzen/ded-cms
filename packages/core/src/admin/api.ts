@@ -71,6 +71,7 @@ export interface PageRecord {
   title: string;
   templateFor: string | null;
   templateForSlug: string | null;
+  isLayout: boolean;
   draft: PageContent;
   published: PageContent | null;
   publishedAt: string | null;

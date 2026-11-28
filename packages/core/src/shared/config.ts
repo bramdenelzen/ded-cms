@@ -21,6 +21,12 @@ export interface SeoData {
   noIndex?: boolean;
 }
 
+/**
+ * The node in the site layout where each page's own content is rendered.
+ * It is built in (not a component), sits at the root of the layout, and there is exactly one.
+ */
+export const LAYOUT_OUTLET = "$content";
+
 export interface PageContent {
   nodes: Node[];
   seo: SeoData;

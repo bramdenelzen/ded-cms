@@ -953,3 +953,24 @@ body.ded {
   border-radius: 4px;
   padding: 0 4px;
 }
+
+/* Menu field: a nested tree of list items */
+.menu-tree {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.menu-tree > li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.menu-tree .menu-tree {
+  border-left: 1px solid var(--border);
+  margin-left: 4px;
+}
+.menu-tree .list-item-head {
+  gap: 0;
+}

@@ -65,6 +65,15 @@ export interface ListField<F extends FieldMap = FieldMap> extends BaseField {
   default?: InferFields<F>[];
 }
 /**
+ * A navigation menu marketers build as a tree: each item has a label, an optional URL and sub-items.
+ * `depth` is how many levels marketers can nest (default 3, so a menu with dropdowns that have their own dropdowns).
+ */
+export interface MenuField extends BaseField {
+  type: "menu";
+  depth?: number;
+  default?: MenuItem[];
+}
+/**
  * What a component shows from each entry, e.g. a card's title, description and image.
  * The marketer picks which collection field fills each slot; the result arrives as `entry.fields`.
  */
@@ -121,6 +130,7 @@ export type Field =
   | ImageField
   | LinkField
   | ListField<any>
+  | MenuField
   | CollectionQueryField<any>
   | EntryField<any>;
 
@@ -142,6 +152,18 @@ export interface LinkValue {
   label: string;
   newTab?: boolean;
 }
+
+/** One item of a menu field. `href` is "" for an item that only opens its sub-items. */
+export interface MenuItem {
+  id: string;
+  label: string;
+  href: string;
+  newTab?: boolean;
+  children: MenuItem[];
+}
+
+/** Default nesting depth of a menu field. */
+export const MENU_DEFAULT_DEPTH = 3;
 
 /**
  * An entry as components receive it. `data` follows the marketer-defined schema;
@@ -192,7 +214,9 @@ type FieldValue<F> = F extends TextField | TextareaField | RichTextField | DateF
           ? ImageValue | null
           : F extends LinkField
             ? LinkValue | null
-            : F extends ListField<infer M>
+            : F extends MenuField
+              ? MenuItem[]
+              : F extends ListField<infer M>
               ? InferFields<M>[]
               : F extends CollectionQueryField<infer M>
                 ? Entry<Record<string, unknown>, InferEntryMap<M>>[]
@@ -220,6 +244,7 @@ export const f = {
   image: (o: Omit<ImageField, "type"> = {}): ImageField => ({ type: "image", ...o }),
   link: (o: Omit<LinkField, "type"> = {}): LinkField => ({ type: "link", ...o }),
   list: <M extends FieldMap>(o: Omit<ListField<M>, "type">): ListField<M> => ({ type: "list", ...o }),
+  menu: (o: Omit<MenuField, "type"> = {}): MenuField => ({ type: "menu", ...o }),
   collectionQuery: <const M extends EntryMap = {}>(o: Omit<CollectionQueryField<M>, "type"> = {}): CollectionQueryField<M> => ({
     type: "collectionQuery",
     ...o,
@@ -283,6 +308,7 @@ export function defaultValue(field: Field): unknown {
     case "select":
       return field.options[0]?.value ?? "";
     case "list":
+    case "menu":
       return [];
     case "collectionQuery":
       return field.collection ? { collection: field.collection, limit: field.defaultLimit ?? 3 } : null;
@@ -391,4 +417,21 @@ export function interpolate(
 export function safeHref(href: string): string {
   const h = href.trim();
   return /^(javascript|data|vbscript):/i.test(h.replace(/[\s\u0000-\u001f]/g, "")) ? "#" : h;
+}
+
+/**
+ * Clean a stored menu value for rendering: drop malformed items, cut it to `depth` levels,
+ * and replace unsafe URLs. Always returns an array.
+ */
+export function normalizeMenu(value: unknown, depth: number = MENU_DEFAULT_DEPTH): MenuItem[] {
+  if (!Array.isArray(value) || depth < 1) return [];
+  return value
+    .filter((i): i is Record<string, unknown> => !!i && typeof i === "object")
+    .map((i, n) => ({
+      id: typeof i.id === "string" ? i.id : String(n),
+      label: typeof i.label === "string" ? i.label : "",
+      href: typeof i.href === "string" ? safeHref(i.href) : "",
+      ...(i.newTab ? { newTab: true } : {}),
+      children: normalizeMenu(i.children, depth - 1),
+    }));
 }

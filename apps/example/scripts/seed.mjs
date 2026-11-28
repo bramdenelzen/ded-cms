@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Fill an empty install with demo content through the CMS API:
- * an admin user, site settings, a blog with three posts and a template, a home page and a blog page.
+ * an admin user, a site layout (header with a three-level menu, footer), a blog with three posts
+ * and a template, a home page and a blog page.
  *
  *   pnpm seed                       # app on http://localhost:3000
  *   BASE_URL=http://app:3000 pnpm seed
@@ -43,23 +44,6 @@ async function main() {
     console.log("Demo content already exists, nothing to do.");
     return;
   }
-
-  // Site settings (a global the site layout reads)
-  await call("POST", "collections", {
-    slug: "site-settings",
-    name: "Site settings",
-    kind: "global",
-    fields: [
-      { key: "siteName", label: "Site name", type: "text", required: true },
-      { key: "navigation", label: "Navigation", type: "textarea", description: "One link per line: Label | /path" },
-      { key: "footerText", label: "Footer text", type: "text" },
-    ],
-  });
-  const { entry: settings } = await call("GET", "collections/site-settings/global");
-  await call("PATCH", `entries/${settings.id}`, {
-    data: { siteName: "Northwind", navigation: "Home | /\nBlog | /blog", footerText: "© 2026 Northwind. Built with ded-cms." },
-  });
-  await call("POST", `entries/${settings.id}/publish`);
 
   // Blog collection
   await call("POST", "collections", {
@@ -146,6 +130,41 @@ async function main() {
     },
   });
   await call("POST", `pages/${blog.id}/publish`);
+
+  // Site layout: header and footer around every page
+  const menu = (label, href, children = []) => ({ id: id(), label, href, children });
+  const layout = await call("POST", "pages/layout");
+  const outlet = layout.draft.nodes.find((n) => n.type === "$content");
+  await call("PATCH", `pages/${layout.id}`, {
+    draft: {
+      seo: {},
+      nodes: [
+        node("site-header", {
+          siteName: "Northwind",
+          sticky: true,
+          cta: { label: "Contact", href: "/" },
+          menu: [
+            menu("Home", "/"),
+            menu("Product", "", [
+              menu("Features", "/", [menu("Visual editor", "/"), menu("Collections", "/blog"), menu("Media library", "/")]),
+              menu("Guides", "/blog", [menu("Plan a landing page", "/blog/how-to-plan-a-landing-page"), menu("Launch lessons", "/blog/five-lessons-from-launch-week")]),
+              menu("Pricing", "/"),
+            ]),
+            menu("Blog", "/blog"),
+          ],
+        }),
+        outlet,
+        node("site-footer", {
+          smallPrint: "© 2026 Northwind. Built with ded-cms.",
+          columns: [
+            menu("Product", "", [menu("Features", "/"), menu("Pricing", "/")]),
+            menu("Resources", "", [menu("Blog", "/blog"), menu("Guides", "/blog")]),
+          ],
+        }),
+      ],
+    },
+  });
+  await call("POST", `pages/${layout.id}/publish`);
 
   console.log(`Seeded demo content. Log in at ${BASE}/admin with ${EMAIL} / ${PASSWORD}`);
 }

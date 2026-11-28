@@ -17,7 +17,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import type { ComponentMeta, Node, PageContent, SeoData } from "../../shared/config";
+import { LAYOUT_OUTLET, type ComponentMeta, type Node, type PageContent, type SeoData } from "../../shared/config";
 import { defaultProps, type ImageValue } from "../../shared/fields";
 import {
   duplicateNode,
@@ -161,6 +161,7 @@ function Editor({ initial }: { initial: PageRecord }) {
 
   const canPlace = useCallback(
     (type: string, to: Location): string | null => {
+      if (type === LAYOUT_OUTLET) return to.parentId === null ? null : "The page content area has to stay directly in the layout";
       const c = components.get(type);
       if (!c) return "Unknown component";
       if (to.parentId === null) return c.allowIn.root ? null : `${c.label} can't be placed directly on the page`;
@@ -208,6 +209,7 @@ function Editor({ initial }: { initial: PageRecord }) {
 
   const remove = useCallback(
     (id: string) => {
+      if (findNode(nodes, id)?.node.type === LAYOUT_OUTLET) return toast("The page content area can't be removed: it's where each page goes", { error: true });
       const prev = nodes;
       setNodes(removeNode(nodes, id));
       setSelectedId(null);
@@ -218,6 +220,7 @@ function Editor({ initial }: { initial: PageRecord }) {
 
   const duplicate = useCallback(
     (id: string) => {
+      if (findNode(nodes, id)?.node.type === LAYOUT_OUTLET) return;
       const r = duplicateNode(nodes, id);
       setNodes(r.nodes);
       setSelectedId(r.newId);
@@ -301,7 +304,7 @@ function Editor({ initial }: { initial: PageRecord }) {
 
   const selected = selectedId ? findNode(nodes, selectedId)?.node ?? null : null;
   const selectedMeta = selected ? components.get(selected.type) : undefined;
-  const liveUrl = page.path ?? (templateCollection?.basePath && sampleEntries.find((e) => e.id === sampleId)?.slug ? `${templateCollection.basePath}/${sampleEntries.find((e) => e.id === sampleId)!.slug}` : null);
+  const liveUrl = page.isLayout ? "/" : page.path ?? (templateCollection?.basePath && sampleEntries.find((e) => e.id === sampleId)?.slug ? `${templateCollection.basePath}/${sampleEntries.find((e) => e.id === sampleId)!.slug}` : null);
 
   return (
     <div className="editor">
@@ -311,7 +314,7 @@ function Editor({ initial }: { initial: PageRecord }) {
         </Button>
         <div style={{ minWidth: 0 }}>
           <div className="title">{page.title}</div>
-          <div className="xs muted">{page.path ?? `Template for ${templateCollection?.name ?? "collection"}`}</div>
+          <div className="xs muted">{page.isLayout ? "Around every page" : page.path ?? `Template for ${templateCollection?.name ?? "collection"}`}</div>
         </div>
         <StatusBadge status={saving === "saving" ? "changed" : page.status} />
         <span className="xs muted" aria-live="polite">
@@ -427,6 +430,14 @@ function Editor({ initial }: { initial: PageRecord }) {
                 {Object.keys(selectedMeta.fields).length === 0 && <p className="small muted">This component has no settings.</p>}
               </fieldset>
             </>
+          ) : selected?.type === LAYOUT_OUTLET ? (
+            <div className="panel-scroll">
+              <h2 style={{ fontSize: 14 }}>Page content</h2>
+              <p className="small muted">
+                Each page's own components appear here. Put components above it for the header and below it for the footer.
+                You can move it, but not remove it.
+              </p>
+            </div>
           ) : selected ? (
             <div className="panel-scroll">
               <div className="notice">This component no longer exists in the code. You can delete it.</div>
@@ -519,7 +530,7 @@ function Layers(props: {
         return (
           <li key={n.id} role="treeitem" aria-selected={selectedId === n.id}>
             <div className="layer" aria-selected={selectedId === n.id} onClick={() => props.onSelect(n.id)}>
-              <span className="name">{c?.label ?? n.type}</span>
+              <span className="name">{n.type === LAYOUT_OUTLET ? "Page content" : c?.label ?? n.type}</span>
               {!props.readOnly && (
                 <span className="actions" onClick={(e) => e.stopPropagation()}>
                   <button aria-label="Move up" disabled={i === 0} onClick={() => props.onShift(n.id, -1)}>
@@ -528,12 +539,16 @@ function Layers(props: {
                   <button aria-label="Move down" disabled={i === nodes.length - 1} onClick={() => props.onShift(n.id, 1)}>
                     <ChevronDown />
                   </button>
-                  <button aria-label="Duplicate" onClick={() => props.onDuplicate(n.id)}>
-                    <Copy />
-                  </button>
-                  <button aria-label="Delete" onClick={() => props.onRemove(n.id)}>
-                    <Trash2 />
-                  </button>
+                  {n.type !== LAYOUT_OUTLET && (
+                    <>
+                      <button aria-label="Duplicate" onClick={() => props.onDuplicate(n.id)}>
+                        <Copy />
+                      </button>
+                      <button aria-label="Delete" onClick={() => props.onRemove(n.id)}>
+                        <Trash2 />
+                      </button>
+                    </>
+                  )}
                 </span>
               )}
             </div>
@@ -594,21 +609,27 @@ function PageSettings({
   };
   return (
     <fieldset className="panel-scroll" disabled={readOnly} style={{ border: 0, margin: 0 }}>
-      <h2 style={{ fontSize: 14 }}>Page settings</h2>
-      <p className="xs muted">Select a component on the page to edit it.</p>
+      <h2 style={{ fontSize: 14 }}>{page.isLayout ? "Site layout" : "Page settings"}</h2>
+      <p className="xs muted">
+        {page.isLayout
+          ? "Components above “Page content” form the header, those below it the footer. They show on every page once you publish."
+          : "Select a component on the page to edit it."}
+      </p>
       <FormField label="Title" htmlFor="ps-title">
         <input id="ps-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
       </FormField>
-      {!page.templateFor && (
+      {page.path !== null && (
         <FormField label="URL path" htmlFor="ps-path">
           <input id="ps-path" className="input" value={path} onChange={(e) => setPath(e.target.value)} />
         </FormField>
       )}
       <div>
         <Button size="sm" onClick={saveMeta} disabled={title === page.title && path === (page.path ?? "")}>
-          Save title and path
+          {page.path !== null ? "Save title and path" : "Save title"}
         </Button>
       </div>
+      {!page.isLayout && (
+        <>
       <hr style={{ border: 0, borderTop: "1px solid var(--border)", width: "100%" }} />
       <h2 style={{ fontSize: 14 }}>SEO</h2>
       <FieldInput
@@ -635,6 +656,8 @@ function PageSettings({
         <Switch checked={!!seo.noIndex} onChange={(b) => onSeo({ ...seo, noIndex: b })} label="Hide from search engines" />
         Hide from search engines
       </label>
+        </>
+      )}
       <hr style={{ border: 0, borderTop: "1px solid var(--border)", width: "100%" }} />
       <div className="stack" style={{ gap: 8 }}>
         {page.status === "changed" && (
@@ -660,7 +683,7 @@ function PageSettings({
             }
           }}
         >
-          <Trash2 /> Delete page
+          <Trash2 /> {page.isLayout ? "Delete layout" : "Delete page"}
         </Button>
       </div>
     </fieldset>

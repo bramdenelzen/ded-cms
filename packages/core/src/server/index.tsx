@@ -1,5 +1,6 @@
 import "server-only";
 import type { Metadata, MetadataRoute } from "next";
+import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -120,6 +121,19 @@ export function createCms(config: CmsConfig) {
     };
   }
 
+  /**
+   * Header, footer and everything else marketers put around the page content in the site layout.
+   * Without a published layout it renders just the page.
+   */
+  async function Layout({ children }: { children: ReactNode }) {
+    await live();
+    const layout = await pages.getLayoutPage();
+    const nodes = layout?.published?.nodes;
+    if (!nodes) return <>{children}</>;
+    const resolved = await resolveProps(nodes, components, { draft: false });
+    return <RenderNodes nodes={mergeResolved(nodes, resolved)} components={config.components} outlet={children} />;
+  }
+
   async function Page({ params }: SlugProps) {
     const page = await renderPage((await params).slug);
     if (!page) notFound();
@@ -166,6 +180,9 @@ export function createCms(config: CmsConfig) {
     metadata,
 
     // ---- Next.js file exports: the app re-exports these, one line per file ----
+
+    /** Wrap `{children}` with it in `app/(site)/layout.tsx`: renders the marketer-built site layout. */
+    Layout,
 
     /** `export default cms.Page` in `app/(site)/[[...slug]]/page.tsx`. Calls `notFound()` for unknown paths. */
     Page,

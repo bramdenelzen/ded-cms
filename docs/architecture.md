@@ -23,7 +23,7 @@ The trade-off: marketer data is not typed at compile time. Components treat `ent
 | `cms_users`, `cms_sessions` | Accounts (bcrypt), roles, 30-day session cookies |
 | `cms_collections` | Slug, name, kind (`collection`/`global`), source (`admin`/`code`), fields, title field, base path |
 | `cms_entries` | `data` (draft) and `published_data` (live), slug, publish time |
-| `cms_pages` | `path` or `template_for` (one of the two), `draft` and `published` page trees |
+| `cms_pages` | `path`, `template_for` or `is_layout` (exactly one), `draft` and `published` page trees |
 | `cms_media` | File metadata; bytes live on disk in `MEDIA_DIR` |
 | `cms_migrations` | Applied schema migrations (run automatically on first request, with an advisory lock) |
 
@@ -46,6 +46,7 @@ Draft and published versions are separate columns, so editing never touches the 
 - **Live site**: `app/(site)/[[...slug]]/page.tsx` re-exports `cms.Page`, which calls `cms.renderPage(slug)`. The server finds the page (or the collection entry for template URLs), resolves `collectionQuery`, `entry` and `$bind` props against the database, then renders the tree with `RenderNodes` as Server Components.
 - **Editor canvas**: an iframe on `/cms-preview` renders the same tree with the same components as a Client Component. The editor sends the tree by `postMessage` on every change, so typing shows instantly. Collection data is resolved by `POST /api/cms/resolve` (debounced) and merged in.
 - **Entry pages**: a collection with a base path (`/blog`) and a published template page serves each published entry at `<basePath>/<slug>`. A normal page at the same path wins. `cms.sitemap()` lists pages and live entries; it is read per request because builds have no database.
+- **Site layout**: one row in `cms_pages` with `is_layout` holds the header and footer around every page. Its tree contains exactly one built-in `$content` node at the root, where `cms.Layout` renders the page (and where the editor canvas shows a placeholder). The server rejects a layout without it, and a normal page with it.
 - **Per-request reads**: every facade method that reads marketer data calls Next's `connection()` first, so routes using it are rendered on demand without `export const dynamic` in the app.
 - **Gallery thumbnails**: `/cms-preview?component=<name>&example=0` renders one example, scaled down.
 

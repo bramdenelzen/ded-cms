@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { ChevronDown, ChevronRight, ChevronUp, Copy, Image as ImageIcon, Link2, Plus, Trash2, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, CornerDownRight, Image as ImageIcon, Link2, Plus, Trash2, Upload, X } from "lucide-react";
+import { newId } from "../shared/tree";
 import {
   BIND_COMPATIBLE,
   defaultProps,
@@ -20,6 +21,8 @@ import {
   type FieldMap,
   type ImageValue,
   type LinkValue,
+  type MenuItem,
+  MENU_DEFAULT_DEPTH,
 } from "../shared/fields";
 import { api, type EntryRecord, type MediaRecord } from "./api";
 import { Button, Dialog, FormField, Switch, useAdmin } from "./ui";
@@ -210,6 +213,8 @@ function Control({
       return <LinkInput id={id} value={value as LinkValue | null} onChange={onChange} bind={bind} />;
     case "list":
       return <ListInput field={field} value={(value as Record<string, unknown>[]) ?? []} onChange={onChange} bind={bind} />;
+    case "menu":
+      return <MenuInput value={Array.isArray(value) ? (value as MenuItem[]) : []} depth={field.depth ?? MENU_DEFAULT_DEPTH} onChange={onChange} />;
     case "collectionQuery":
       return <CollectionQueryInput id={id} locked={field.collection} map={field.map} value={value as CollectionQueryValue | null} onChange={onChange} />;
     case "entry":
@@ -339,6 +344,162 @@ function ListInput({
         <Plus /> Add item
       </Button>
     </div>
+  );
+}
+
+/* ---------- Menu ---------- */
+
+const newMenuItem = (): MenuItem => ({ id: newId(), label: "", href: "", children: [] });
+
+/** Height of a menu tree: 1 for an item without children. */
+const menuHeight = (item: MenuItem): number => 1 + Math.max(0, ...item.children.map(menuHeight));
+
+/**
+ * A nested navigation menu, edited as a tree. Items can be moved up and down, nested under the
+ * item above (indent) or moved out a level (outdent), up to `depth` levels.
+ */
+function MenuInput({ value, depth, onChange }: { value: MenuItem[]; depth: number; onChange: (v: MenuItem[]) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <MenuLevel items={value} level={1} depth={depth} onChange={onChange} open={open} setOpen={setOpen} />
+      <div>
+        <Button
+          size="sm"
+          onClick={() => {
+            const item = newMenuItem();
+            onChange([...value, item]);
+            setOpen(item.id);
+          }}
+        >
+          <Plus /> Add menu item
+        </Button>
+      </div>
+      <span className="field-help">
+        Up to {depth} levels. Use <CornerDownRight size={12} style={{ verticalAlign: "-2px" }} /> to put an item in the dropdown of the item above it. Leave the URL
+        empty for an item that only opens its dropdown.
+      </span>
+    </div>
+  );
+}
+
+function MenuLevel({
+  items,
+  level,
+  depth,
+  onChange,
+  open,
+  setOpen,
+  onOutdent,
+}: {
+  items: MenuItem[];
+  level: number;
+  depth: number;
+  onChange: (v: MenuItem[]) => void;
+  open: string | null;
+  setOpen: (id: string | null) => void;
+  /** Move item i of this level out to the parent level, right after its parent. */
+  onOutdent?: (i: number) => void;
+}) {
+  const set = (i: number, item: MenuItem) => onChange(items.map((x, j) => (j === i ? item : x)));
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...items];
+    const [x] = next.splice(i, 1);
+    next.splice(i + d, 0, x);
+    onChange(next);
+  };
+  // Indent: the item (and its own sub-items) joins the end of the previous item's dropdown.
+  const canIndent = (i: number) => i > 0 && level + menuHeight(items[i]) <= depth;
+  const indent = (i: number) => {
+    const prev = items[i - 1];
+    const next = items.filter((_, j) => j !== i);
+    next[i - 1] = { ...prev, children: [...prev.children, items[i]] };
+    onChange(next);
+  };
+  return (
+    <ul className="menu-tree" style={{ paddingLeft: level === 1 ? 0 : 8 }}>
+      {items.map((item, i) => (
+        <li key={item.id}>
+          <div className="list-item">
+            <div className="list-item-head">
+              <span className="name" title={item.label} onClick={() => setOpen(open === item.id ? null : item.id)}>
+                {open === item.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {item.label || "Untitled item"}
+              </span>
+              <Button size="sm" variant="ghost" icon aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+                <ChevronUp />
+              </Button>
+              <Button size="sm" variant="ghost" icon aria-label="Move down" disabled={i === items.length - 1} onClick={() => move(i, 1)}>
+                <ChevronDown />
+              </Button>
+              <Button size="sm" variant="ghost" icon aria-label="Move out of dropdown" title="Move out of this dropdown" disabled={!onOutdent} onClick={() => onOutdent?.(i)}>
+                <ChevronLeft />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon
+                aria-label="Put in the dropdown of the item above"
+                title={canIndent(i) ? "Put in the dropdown of the item above" : `Menus can be ${depth} levels deep`}
+                disabled={!canIndent(i)}
+                onClick={() => indent(i)}
+              >
+                <CornerDownRight />
+              </Button>
+              <Button size="sm" variant="ghost" icon aria-label="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))}>
+                <Trash2 />
+              </Button>
+            </div>
+            {open === item.id && (
+              <div className="list-item-body">
+                <input className="input" aria-label="Label" placeholder="Label" value={item.label} onChange={(e) => set(i, { ...item, label: e.target.value })} />
+                <input
+                  className="input"
+                  aria-label="URL"
+                  placeholder="/page or https://… (empty: only opens the dropdown)"
+                  value={item.href}
+                  onChange={(e) => set(i, { ...item, href: e.target.value })}
+                />
+                <label className="row small">
+                  <Switch checked={!!item.newTab} onChange={(b) => set(i, { ...item, newTab: b })} label="Open in new tab" />
+                  Open in a new tab
+                </label>
+                {level < depth && (
+                  <div>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        const child = newMenuItem();
+                        set(i, { ...item, children: [...item.children, child] });
+                        setOpen(child.id);
+                      }}
+                    >
+                      <Plus /> Add to dropdown
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          {item.children.length > 0 && (
+            <MenuLevel
+              items={item.children}
+              level={level + 1}
+              depth={depth}
+              open={open}
+              setOpen={setOpen}
+              onChange={(children) => set(i, { ...item, children })}
+              onOutdent={(ci) => {
+                const moved = item.children[ci];
+                const next = [...items];
+                next[i] = { ...item, children: item.children.filter((_, j) => j !== ci) };
+                next.splice(i + 1, 0, moved);
+                onChange(next);
+              }}
+            />
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
