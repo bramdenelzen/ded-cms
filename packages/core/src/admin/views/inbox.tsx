@@ -1,24 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Inbox as InboxIcon, Mail, MailOpen, Search, Trash2 } from "lucide-react";
+import { Inbox as InboxIcon, MailOpen, Search, Trash2 } from "lucide-react";
 import { api, type InboxEntry } from "../api";
-import { Button, Empty, Loading, PageHeader, formatDate, useAdmin, useLoad } from "../ui";
 import type { CollectionField } from "../../shared/fields";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function text(v: unknown): string {
-  if (v == null) return "";
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  if (typeof v === "object" && "url" in (v as object)) return String((v as { url: unknown }).url ?? "");
-  return JSON.stringify(v);
-}
+import { Button, Empty, Loading, PageHeader, formatDate, useAdmin, useLoad } from "../ui";
+import type { InboxOptions } from "../../shared/config";
+import { InboxFields, inboxText as text } from "../inbox-kit";
 
 /** Read-only inbox for a code collection with `admin: "inbox"`, e.g. contact form messages. */
 export function InboxView({ slug }: { slug: string }) {
-  const { inboxes, refreshInboxes, user, toast } = useAdmin();
+  const { inboxes, refreshInboxes, user, toast, meta } = useAdmin();
+  const options: InboxOptions = meta.inboxes?.[slug] ?? {};
   const inbox = inboxes.find((i) => i.slug === slug);
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -33,10 +26,11 @@ export function InboxView({ slug }: { slug: string }) {
   );
 
   const fields = useMemo(() => (inbox?.fields ?? []).filter((f) => !f.archived), [inbox]);
-  // Which fields name the sender and preview the message: the first text field, an email field, a long text.
-  const nameField = fields.find((f) => f.type === "text" && !/mail/i.test(f.key)) ?? fields[0];
-  const emailField = fields.find((f) => /mail/i.test(f.key));
-  const previewField = fields.find((f) => f.type === "textarea" || f.type === "richText");
+  // The list shows a title and a one-line preview. The developer picks them with `inbox.title`
+  // and `inbox.preview`; otherwise the first field and the first long text.
+  const titleField = fields.find((f) => f.key === options.title) ?? fields[0];
+  const previewField =
+    fields.find((f) => f.key === options.preview) ?? fields.find((f) => f.key !== titleField?.key && (f.type === "textarea" || f.type === "richText"));
 
   const entries = data?.entries ?? [];
   const open = entries.find((e) => e.id === openId) ?? null;
@@ -82,11 +76,7 @@ export function InboxView({ slug }: { slug: string }) {
     );
   }
 
-  const who = (e: InboxEntry) => text(nameField && e.data[nameField.key]) || text(emailField && e.data[emailField.key]) || "Message";
-  const email = (e: InboxEntry) => {
-    const v = text(emailField && e.data[emailField.key]).trim();
-    return EMAIL_RE.test(v) ? v : "";
-  };
+  const who = (e: InboxEntry) => text(titleField && e.data[titleField.key]) || "Message";
 
   return (
     <div className="page">
@@ -140,7 +130,8 @@ export function InboxView({ slug }: { slug: string }) {
                   entry={open}
                   fields={fields}
                   title={who(open)}
-                  email={email(open)}
+                  collection={{ slug, name: inbox.name }}
+                  custom={options.detail}
                   canDelete={canDelete}
                   onUnread={() => markUnread(open)}
                   onDelete={() => remove(open)}
@@ -165,7 +156,8 @@ function Detail({
   entry,
   fields,
   title,
-  email,
+  collection,
+  custom: Custom,
   canDelete,
   onUnread,
   onDelete,
@@ -173,7 +165,8 @@ function Detail({
   entry: InboxEntry;
   fields: CollectionField[];
   title: string;
-  email: string;
+  collection: { slug: string; name: string };
+  custom?: InboxOptions["detail"];
   canDelete: boolean;
   onUnread: () => void;
   onDelete: () => void;
@@ -186,11 +179,6 @@ function Detail({
           <div className="small muted">Received {formatDate(entry.createdAt)}</div>
         </div>
         <div className="row">
-          {email && (
-            <a className="btn btn-primary" href={`mailto:${email}`}>
-              <Mail /> Reply
-            </a>
-          )}
           <Button onClick={onUnread}>
             <MailOpen /> Mark unread
           </Button>
@@ -201,25 +189,9 @@ function Detail({
           )}
         </div>
       </div>
-      <dl>
-        {fields.map((f) => {
-          const value = text(entry.data[f.key]);
-          return (
-            <div key={f.key} style={{ display: "contents" }}>
-              <dt>{f.label}</dt>
-              <dd>
-                {!value ? (
-                  <span className="muted">–</span>
-                ) : EMAIL_RE.test(value.trim()) ? (
-                  <a href={`mailto:${value.trim()}`}>{value}</a>
-                ) : (
-                  value
-                )}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
+      <div className="inbox-body">
+        {Custom ? <Custom entry={entry} fields={fields} collection={collection} /> : <InboxFields entry={entry} fields={fields} />}
+      </div>
     </article>
   );
 }
