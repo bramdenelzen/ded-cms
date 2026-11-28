@@ -14,7 +14,7 @@ import {
 import NextLink from "next/link";
 import { X } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
-import type { Collection, User } from "./api";
+import type { Collection, Inbox, User } from "./api";
 
 /* ---------- App context ---------- */
 
@@ -24,6 +24,9 @@ export interface AdminCtx {
   setUser: (u: User | null) => void;
   collections: Collection[];
   refreshCollections: () => Promise<void>;
+  /** Code collections shown as an inbox, with unread counts. */
+  inboxes: Inbox[];
+  refreshInboxes: () => Promise<void>;
   toast: (message: string, opts?: { error?: boolean; action?: { label: string; run: () => void } }) => void;
 }
 export const Ctx = createContext<AdminCtx | null>(null);

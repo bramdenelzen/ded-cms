@@ -229,17 +229,24 @@ For data the site logic depends on (form submissions, redirects), define a colle
 defineCollection({
   slug: "contact-messages",
   name: "Contact messages",
+  admin: "inbox", // optional, see below
   fields: { email: { type: "text", required: true }, message: { type: "textarea" } },
 });
 ```
 
-Code collections live in Postgres but are hidden from the admin panel. Use them from server code only:
+Code collections live in Postgres. Write and read them from server code only:
 
 ```ts
 import { cms } from "@/cms";
-await cms.createEntry("contact-messages", { email, message }); // e.g. in a Server Action
+await cms.createEntry("contact-messages", { email, message }); // e.g. in a Server Action or route handler
 const rows = await cms.find({ collection: "contact-messages", limit: 50 });
 ```
+
+By default they are hidden from the admin panel. With **`admin: "inbox"`** marketers get a read-only **Inbox** in the sidebar, with an unread count: newest first, search, a detail view with every field, a Reply button (`mailto:`) when a field key contains `mail`, mark as unread, and delete (editors and admins). They can't add or edit entries or change the fields: the site writes the data and the schema stays in code. Use it for form submissions marketers act on.
+
+The inbox picks the sender name from the first text field whose key doesn't contain `mail`, and the preview from the first textarea, so put those first in `fields`. Read state is shared by the whole team.
+
+The CMS doesn't send email or other notifications. If a client wants an email per submission, send it from the app's own route handler or Server Action next to `cms.createEntry` (Resend, SMTP…).
 
 ## Reading marketer data in server code
 

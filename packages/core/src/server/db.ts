@@ -91,6 +91,15 @@ const MIGRATIONS: { id: number; name: string; sql: string }[] = [
       create unique index cms_pages_one_layout on cms_pages (is_layout) where is_layout;
     `,
   },
+  {
+    id: 3,
+    name: "inbox for code collections",
+    sql: `
+      alter table cms_collections add column admin_view text not null default 'hidden'
+        check (admin_view in ('hidden', 'inbox'));
+      alter table cms_entries add column read_at timestamptz;
+    `,
+  },
 ];
 
 /** Runs pending migrations once per process. Safe with several app instances (advisory lock). */

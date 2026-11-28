@@ -94,3 +94,17 @@ export interface FieldUsage {
   pages: { id: string; title: string }[];
   isTitleField: boolean;
 }
+/** A code collection shown read-only in the admin (`admin: "inbox"`). */
+export interface Inbox {
+  slug: string;
+  name: string;
+  fields: CollectionField[];
+  total: number;
+  unread: number;
+}
+export interface InboxEntry {
+  id: string;
+  data: Record<string, unknown>;
+  createdAt: string;
+  readAt: string | null;
+}
