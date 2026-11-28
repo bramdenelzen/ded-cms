@@ -4,8 +4,8 @@
 
 | Owned by | Lives in | Examples |
 | --- | --- | --- |
-| Developers | Code (client repo) | Components, their fields and previews, code collections, white-label config |
-| Marketers | Postgres | Pages, collections and their schemas, entries, globals, media |
+| Developers | Code (client repo) | Components (including the header and footer), their fields and previews, code collections, white-label config |
+| Marketers | Postgres | Pages, the site layout (header, footer, menus), collections and their schemas, entries, globals, media |
 | The agency | `@ded-cms/core` | The CMS itself, shared by all clients |
 
 A new component ships with a deploy. A new collection or field never needs a deploy.
@@ -74,5 +74,6 @@ The iframe isolates the site's CSS from the admin's CSS. Drag and drop uses nati
 
 - Pages render dynamically on each request (no ISR yet). Fine for most marketing sites; add caching with `revalidateTag` on publish next.
 - No localization, scheduled publishing, approval workflow or version history beyond draft/published.
+- The editor canvas captures clicks to select components, so interactive parts (dropdown menus, the mobile menu button) only preview by hovering.
 - Inline text editing on the canvas is not built; text is edited in the side panel with instant preview.
 - Media is stored on local disk (a Docker volume). Swap in S3 or similar for multi-instance hosting.

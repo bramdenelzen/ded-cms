@@ -250,6 +250,8 @@ const posts = await cms.find({ collection: "blog", sort: { field: "date", dir: "
 
 Marketers can rename or delete globals and collections, so always handle `null` and missing fields.
 
+Don't read a global to build the header, footer or navigation: those belong in the site layout (see "Site layout"), where marketers edit them visually.
+
 ## Project wiring (already done in a new project)
 
 The app only wires the CMS into Next.js. All CMS behaviour lives in `@ded-cms/core`, so a client site picks up fixes and features by bumping the package version; never copy CMS logic into an app. Each file below is a re-export or a one-line call:

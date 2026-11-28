@@ -5,6 +5,7 @@ A Next.js native CMS where **developers ship React components** and **content ma
 - Visual page editor with a live preview of the real site, drag and drop, undo/redo and device widths
 - Component gallery with rendered previews (Storybook-style examples)
 - Marketer-defined collections and globals, with a field builder. Fields can only be deleted when nothing uses them.
+- Header, footer and navigation built by marketers too: a site layout around every page, with nested dropdown menus (3 levels by default)
 - Collection entries can get their own pages (`/blog/my-post`) with a template marketers design themselves
 - Draft and publish for pages and entries, media library, SEO settings, roles (admin, editor, viewer)
 - White-label admin panel driven by design tokens
@@ -52,7 +53,7 @@ pnpm seed
 
 1. Copy `apps/example` (or turn it into a template repo).
 2. Replace the components in `src/components/cms` with the client's own, following `packages/core/AGENTS.md`.
-3. Set the white-label options in `cms.config.ts`.
+3. Set the white-label options in `cms.config.ts`. Give the client header and footer components (see `site-header/` and `site-footer/`); marketers build the site layout with them under Pages → Site layout.
 4. Deploy. New components ship with a normal deploy; content and schemas stay in the client's database.
 5. To upgrade the CMS, bump `@ded-cms/core`. The app holds no CMS logic, only re-exports (see "Project wiring" in `packages/core/AGENTS.md`).
 
