@@ -308,8 +308,9 @@ function propsReferenceField(props: unknown, slug: string, key: string) {
   );
 }
 
+/** Bound with "Use entry field", or written as a {key} token in template text. */
 function propsBindField(props: unknown, key: string) {
-  return deepSome(props, (o) => o.$bind === key);
+  return deepSome(props, (o) => o.$bind === key) || JSON.stringify(props ?? null).includes(`{${key}}`);
 }
 
 /* ---------- Entries ---------- */

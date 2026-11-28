@@ -329,3 +329,66 @@ export function entryMapFieldKey(
 export function entryMapEmpty(kind: EntryMapKind): unknown {
   return kind === "image" || kind === "number" ? null : kind === "boolean" ? false : "";
 }
+
+/* ---------- Template bindings ---------- */
+
+/**
+ * Which collection field types a component field may be bound to with "Use entry field".
+ * Field types that are missing here can't be bound as a whole (links bind per part, see LinkValue).
+ */
+export const BIND_COMPATIBLE: Partial<Record<FieldType, readonly CollectionFieldType[]>> = {
+  text: ["text", "textarea", "select", "date", "number"],
+  textarea: ["textarea", "text", "select"],
+  richText: ["richText", "textarea", "text"],
+  date: ["date"],
+  number: ["number"],
+  image: ["image"],
+};
+
+/** Pseudo fields every entry has: its slug and its page URL. */
+export const ENTRY_SLUG = "slug";
+export const ENTRY_URL = "$url";
+
+/** `{fieldKey}` tokens in template text, e.g. "Latest: {title}". */
+const TOKEN_RE = /\{([a-zA-Z$][a-zA-Z0-9_]*)\}/g;
+
+export function hasTokens(text: unknown): text is string {
+  return typeof text === "string" && text.includes("{") && new RegExp(TOKEN_RE.source).test(text);
+}
+
+/** The text form of one entry value for interpolation; "" for anything that isn't text-like. */
+export function entryText(
+  entry: { slug: string | null; url: string | null; data: Record<string, unknown> } | null | undefined,
+  key: string,
+  fields?: readonly Pick<CollectionField, "key" | "type" | "options">[],
+): string | undefined {
+  if (!entry) return undefined;
+  if (key === ENTRY_SLUG) return entry.slug ?? "";
+  if (key === ENTRY_URL) return entry.url ?? "";
+  const field = fields?.find((f) => f.key === key);
+  if (fields && !field && !(key in entry.data)) return undefined;
+  const v = entry.data[key];
+  if (typeof v === "string") return field?.type === "select" ? field.options?.find((o) => o.value === v)?.label ?? v : v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  return "";
+}
+
+/**
+ * Replace `{fieldKey}` tokens with the entry's values. Unknown keys are left as written, so text
+ * with ordinary braces is untouched; known but empty fields become "". The result is plain text
+ * (React escapes it when rendering), so no HTML can be injected through a field value.
+ */
+export function interpolate(
+  text: string,
+  entry: Parameters<typeof entryText>[0],
+  fields?: Parameters<typeof entryText>[2],
+): string {
+  if (!entry) return text;
+  return text.replace(TOKEN_RE, (whole, key: string) => entryText(entry, key, fields) ?? whole);
+}
+
+/** Only let through hrefs that are relative or use a safe scheme. */
+export function safeHref(href: string): string {
+  const h = href.trim();
+  return /^(javascript|data|vbscript):/i.test(h.replace(/[\s\u0000-\u001f]/g, "")) ? "#" : h;
+}

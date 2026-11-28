@@ -3,6 +3,7 @@ import type { Metadata, MetadataRoute } from "next";
 import type { CmsConfig, ComponentMeta } from "../shared/config";
 import { toAdminMeta, toComponentMeta } from "../shared/config";
 import type { CollectionQueryValue, Entry } from "../shared/fields";
+import { interpolate } from "../shared/fields";
 import { ensureMigrated } from "./db";
 import { createHandler } from "./handler";
 import * as cols from "./collections";
@@ -73,8 +74,10 @@ export function createCms(config: CmsConfig) {
       const seo = data.route.content.seo ?? {};
       const entry = data.entry;
       const collection = data.route.kind === "entry" ? await cols.getCollection(data.route.collectionSlug).catch(() => null) : null;
-      const title = seo.title || (entry ? entryTitle(entry.data, collection?.titleField) : "") || data.route.page.title;
-      const description = seo.description || (entry ? text(entry.data.seoDescription ?? entry.data.excerpt ?? entry.data.description) : "");
+      // Template SEO texts may use {field} tokens, e.g. "Latest: {title}".
+      const fill = (t: string | undefined) => (t && entry ? interpolate(t, entry, collection?.fields) : t);
+      const title = fill(seo.title) || (entry ? entryTitle(entry.data, collection?.titleField) : "") || data.route.page.title;
+      const description = fill(seo.description) || (entry ? text(entry.data.seoDescription ?? entry.data.excerpt ?? entry.data.description) : "");
       // A template's search image is shared by all entries, so prefer the entry's own image (e.g. its cover).
       const imageUrl = (entry && collection ? entryImage(entry.data, collection) : null) ?? seo.image?.url ?? null;
       const absolute = (url: string) => (config.siteUrl ? new URL(url, config.siteUrl).toString() : url);

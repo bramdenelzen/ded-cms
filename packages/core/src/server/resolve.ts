@@ -1,6 +1,6 @@
 import type { ComponentMeta, Node } from "../shared/config";
 import type { CollectionQueryValue, Entry, EntryMap, EntryMapValueChoice, EntryRefValue, Field, FieldMap } from "../shared/fields";
-import { entryMapEmpty, entryMapFieldKey } from "../shared/fields";
+import { entryMapEmpty, entryMapFieldKey, entryText, hasTokens, interpolate, safeHref, type CollectionField, type LinkValue } from "../shared/fields";
 import { findEntryById, getCollection, queryEntries } from "./collections";
 import { walk } from "../shared/tree";
 
@@ -8,32 +8,69 @@ export interface ResolveContext {
   draft: boolean;
   /** The current entry on a collection template page. */
   entry?: Entry | null;
+  /** Schema of the entry's collection (filled in by resolveProps). */
+  fields?: CollectionField[];
 }
+
+const TEXT_TYPES = new Set(["text", "textarea", "richText"]);
 
 function isBind(v: unknown): v is { $bind: string } {
   return !!v && typeof v === "object" && typeof (v as any).$bind === "string";
 }
 
 /** Does this field (or a nested list field) need server data? */
-function needsResolve(field: Field, value: unknown): boolean {
+function needsResolve(field: Field, value: unknown, ctx: ResolveContext): boolean {
   if (isBind(value)) return true;
   if (field.type === "collectionQuery" || field.type === "entry") return true;
+  if (ctx.entry && TEXT_TYPES.has(field.type) && hasTokens(value)) return true;
+  if (field.type === "link" && value && typeof value === "object") {
+    const l = value as Record<string, unknown>;
+    return isBind(l.label) || isBind(l.href) || (!!ctx.entry && (hasTokens(l.label) || hasTokens(l.href)));
+  }
   if (field.type === "list" && Array.isArray(value)) {
     return value.some((item) =>
-      Object.entries(field.fields as FieldMap).some(([k, f]) => needsResolve(f, (item as any)?.[k])),
+      Object.entries(field.fields as FieldMap).some(([k, f]) => needsResolve(f, (item as any)?.[k], ctx)),
     );
   }
   return false;
 }
 
-async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): Promise<unknown> {
-  if (isBind(value)) {
-    const bound = ctx.entry?.data?.[value.$bind];
-    if (bound !== undefined) return bound;
-    if (value.$bind === "slug") return ctx.entry?.slug ?? null;
-    return field.type === "image" || field.type === "link" || field.type === "entry" ? null : "";
-  }
+/** A text-like part (a text prop, a link label or href): bound to one entry field, or text with {tokens}. */
+function resolveText(value: unknown, ctx: ResolveContext): string {
+  if (isBind(value)) return entryText(ctx.entry, value.$bind, ctx.fields) ?? "";
+  if (typeof value !== "string") return "";
+  return interpolate(value, ctx.entry, ctx.fields);
+}
+
+/** The value of a whole-field binding, checked against the type the component expects. */
+function boundValue(field: Field, key: string, ctx: ResolveContext): unknown {
+  const v = ctx.entry?.data?.[key];
   switch (field.type) {
+    case "image":
+      return v && typeof v === "object" && typeof (v as any).url === "string" ? v : null;
+    case "number":
+      return typeof v === "number" ? v : null;
+    case "date":
+      return typeof v === "string" ? v : "";
+    case "link": // older pages bound a whole link; collections have no link type, so accept only link-shaped data
+      return v && typeof v === "object" && typeof (v as any).href === "string" ? { ...(v as LinkValue), href: safeHref((v as LinkValue).href) } : null;
+    case "entry":
+      return null;
+    default:
+      return entryText(ctx.entry, key, ctx.fields) ?? "";
+  }
+}
+
+async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): Promise<unknown> {
+  if (isBind(value)) return boundValue(field, value.$bind, ctx);
+  if (TEXT_TYPES.has(field.type) && typeof value === "string") return interpolate(value, ctx.entry, ctx.fields);
+  switch (field.type) {
+    case "link": {
+      if (!value || typeof value !== "object") return value;
+      const l = value as LinkValue & Record<string, unknown>;
+      const href = safeHref(resolveText(l.href, ctx));
+      return { ...l, label: resolveText(l.label, ctx), href };
+    }
     case "collectionQuery": {
       const q = value as CollectionQueryValue | null;
       if (!q?.collection) return [];
@@ -51,7 +88,7 @@ async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): 
         value.map(async (item) => {
           const out: Record<string, unknown> = { ...(item as object) };
           for (const [k, f] of Object.entries(field.fields as FieldMap)) {
-            if (needsResolve(f, out[k])) out[k] = await resolveValue(f, out[k], ctx);
+            if (needsResolve(f, out[k], ctx)) out[k] = await resolveValue(f, out[k], ctx);
           }
           return out;
         }),
@@ -83,6 +120,10 @@ export async function resolveProps(
   components: Map<string, ComponentMeta>,
   ctx: ResolveContext,
 ): Promise<Record<string, Record<string, unknown>>> {
+  if (ctx.entry && !ctx.fields) {
+    const c = await getCollection(ctx.entry.collection).catch(() => null);
+    ctx = { ...ctx, fields: c?.fields };
+  }
   const jobs: Promise<void>[] = [];
   const out: Record<string, Record<string, unknown>> = {};
   walk(nodes, (node) => {
@@ -90,7 +131,7 @@ export async function resolveProps(
     if (!meta) return;
     for (const [key, field] of Object.entries(meta.fields)) {
       const value = node.props?.[key];
-      if (!needsResolve(field, value)) continue;
+      if (!needsResolve(field, value, ctx)) continue;
       jobs.push(
         resolveValue(field, value, ctx).then((v) => {
           (out[node.id] ??= {})[key] = v;

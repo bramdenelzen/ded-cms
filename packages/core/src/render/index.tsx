@@ -13,6 +13,11 @@ function isBind(v: unknown) {
 function prepareValue(field: Field, value: unknown): unknown {
   if (value === undefined) return defaultValue(field);
   if (isBind(value)) return field.type === "image" || field.type === "link" || field.type === "entry" ? null : "";
+  if (field.type === "link" && value && typeof value === "object") {
+    // A link whose label or href is bound to the entry, before the server has resolved it.
+    const l = value as Record<string, unknown>;
+    if (isBind(l.label) || isBind(l.href)) return { ...l, label: isBind(l.label) ? "" : l.label, href: isBind(l.href) ? "#" : l.href };
+  }
   if (field.type === "collectionQuery") return Array.isArray(value) ? value : [];
   if (field.type === "entry") return value && typeof value === "object" && "data" in value ? value : null;
   if (field.type === "list") {

@@ -441,6 +441,7 @@ function Editor({ initial }: { initial: PageRecord }) {
               readOnly={readOnly}
               onSeo={(seo) => commit({ ...content, seo }, "seo")}
               onPage={setPage}
+              bind={bind}
             />
           )}
         </aside>
@@ -558,13 +559,16 @@ function PageSettings({
   readOnly,
   onSeo,
   onPage,
+  bind,
 }: {
   page: PageRecord;
   seo: SeoData;
   readOnly: boolean;
   onSeo: (s: SeoData) => void;
   onPage: (p: PageRecord) => void;
+  bind?: BindOptions;
 }) {
+  const seoBind = bind ? { ...bind, tokensOnly: true } : undefined;
   const { toast, refreshCollections } = useAdmin();
   const router = useRouter();
   const [title, setTitle] = useState(page.title);
@@ -611,12 +615,14 @@ function PageSettings({
         name="seoTitle"
         field={{ type: "text", label: "Search title", description: page.templateFor ? "Leave empty to use the entry's title." : "Leave empty to use the page title." }}
         value={seo.title ?? ""}
+        bind={seoBind}
         onChange={(v) => onSeo({ ...seo, title: v as string })}
       />
       <FieldInput
         name="seoDescription"
         field={{ type: "textarea", label: "Search description", description: "Around 150 characters works best." }}
         value={seo.description ?? ""}
+        bind={seoBind}
         onChange={(v) => onSeo({ ...seo, description: v as string })}
       />
       <FieldInput

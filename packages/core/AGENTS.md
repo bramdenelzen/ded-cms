@@ -177,7 +177,13 @@ A slot and a field can't share a name. `allowIn: { root: false }` means "only in
 
 ## Template pages (collection entries with their own URL)
 
-When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. In a template, the marketer can switch any text, image, date, number or link field to **Use entry field**. The prop then receives the entry's value. Components need nothing special for this; just make sure the fields an article layout needs exist (see `post-header/` in the example app).
+When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. In a template, marketers fill props from the entry in three ways:
+
+- **Use entry field** on a text, textarea, rich text, date, number or image field. The dropdown only offers entry fields of a compatible type (image fields only for an image, for example).
+- **Link fields bind per part**: the label and the URL each can come from an entry field (the URL also from "Entry page URL"). Collections have no link field type, so a whole link is never bound.
+- **`{field}` tokens** in any text, link label/URL, and the template's SEO title and description, e.g. `Nieuwste {title}`. Use "Insert entry field…" or type them. `{slug}` and `{$url}` always exist. Unknown keys stay as typed; empty fields become `""`; select fields show their option label. Values are inserted as plain text (React escapes them), and `javascript:`/`data:` URLs are replaced with `#`.
+
+The server resolves all of this before render, so the prop gets plain values. Components need nothing special for this; just make sure the fields an article layout needs exist (see `post-header/` in the example app).
 
 Entries are live only when the entry is published, has a slug, and the template page is published; until then `entry.url` is `null` (link to `"#"` or hide the link). Search tags for an entry page come from the template's SEO settings, falling back to the entry: title from a `seoTitle` field or the collection's title field, description from `seoDescription`, `excerpt` or `description`, and the social image from the entry's first filled image field.
 

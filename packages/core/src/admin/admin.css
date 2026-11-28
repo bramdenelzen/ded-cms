@@ -332,6 +332,12 @@ body.ded {
   font: inherit;
   font-size: var(--text-base);
 }
+.select.select-sm {
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
 .textarea {
   min-height: 96px;
   resize: vertical;
