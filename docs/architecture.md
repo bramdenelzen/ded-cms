@@ -41,6 +41,7 @@ Draft and published versions are separate columns, so editing never touches the 
 
 - **Live site**: `app/(site)/[[...slug]]/page.tsx` calls `cms.renderPage(slug)`. The server finds the page (or the collection entry for template URLs), resolves `collectionQuery`, `entry` and `$bind` props against the database, then renders the tree with `RenderNodes` as Server Components.
 - **Editor canvas**: an iframe on `/cms-preview` renders the same tree with the same components as a Client Component. The editor sends the tree by `postMessage` on every change, so typing shows instantly. Collection data is resolved by `POST /api/cms/resolve` (debounced) and merged in.
+- **Entry pages**: a collection with a base path (`/blog`) and a published template page serves each published entry at `<basePath>/<slug>`. A normal page at the same path wins. `cms.sitemap()` lists pages and live entries; it is read per request because builds have no database.
 - **Gallery thumbnails**: `/cms-preview?component=<name>&example=0` renders one example, scaled down.
 
 The iframe isolates the site's CSS from the admin's CSS. Drag and drop uses native HTML5 drag events, which cross from the admin document into the same-origin iframe.

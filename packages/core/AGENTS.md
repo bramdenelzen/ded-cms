@@ -152,6 +152,12 @@ A slot and a field can't share a name. `allowIn: { root: false }` means "only in
 
 When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. In a template, the marketer can switch any text, image, date, number or link field to **Use entry field**. The prop then receives the entry's value. Components need nothing special for this; just make sure the fields an article layout needs exist (see `post-header/` in the example app).
 
+Entries are live only when the entry is published, has a slug, and the template page is published; until then `entry.url` is `null` (link to `"#"` or hide the link). Search tags for an entry page come from the template's SEO settings, falling back to the entry: title from a `seoTitle` field or the collection's title field, description from `seoDescription`, `excerpt` or `description`, and the social image from the entry's first filled image field.
+
+### Sitemap
+
+`cms.sitemap({ baseUrl })` lists every published page and every live entry (pages and templates marked "hide from search engines" are left out). Wire it in `app/sitemap.ts` with `export const dynamic = "force-dynamic"`: the list comes from the database, and the production build has no database. Do not use `generateStaticParams` for CMS routes for the same reason.
+
 ## Collections defined in code
 
 For data the site logic depends on (form submissions, redirects), define a collection in `cms.config.ts`:
@@ -191,6 +197,7 @@ Marketers can rename or delete globals and collections, so always handle `null` 
 | `app/(cms)/layout.tsx` + `app/(cms)/admin/[[...path]]/page.tsx` | Admin panel with its own root layout and `@ded-cms/core/admin.css` |
 | `app/(preview)/cms-preview/…` | Editor canvas and gallery thumbnails. Loads the site CSS, no header or footer. |
 | `app/(site)/[[...slug]]/page.tsx` | Renders published pages: `cms.renderPage(slug)` and `cms.metadata(slug)` |
+| `app/sitemap.ts`, `app/robots.ts` | `cms.sitemap({ baseUrl })` and a robots file that points to it; both dynamic |
 
 The site and the admin use **separate root layouts**, so site CSS and admin CSS never mix.
 

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Metadata, MetadataRoute } from "next";
 import type { CmsConfig, ComponentMeta } from "../shared/config";
 import { toAdminMeta, toComponentMeta } from "../shared/config";
 import type { CollectionQueryValue, Entry } from "../shared/fields";
@@ -66,23 +67,42 @@ export function createCms(config: CmsConfig) {
     },
 
     /** Metadata for `generateMetadata` in the catch-all route. */
-    async metadata(slug: string[] | undefined) {
+    async metadata(slug: string[] | undefined): Promise<Metadata> {
       const data = await load(slug);
       if (!data) return {};
       const seo = data.route.content.seo ?? {};
-      const entryTitle = data.entry ? String(data.entry.data.seoTitle ?? data.entry.data.title ?? "") : "";
-      const title = seo.title || entryTitle || data.route.page.title;
-      const description = seo.description || (data.entry ? String(data.entry.data.excerpt ?? data.entry.data.description ?? "") : "");
+      const entry = data.entry;
+      const collection = data.route.kind === "entry" ? await cols.getCollection(data.route.collectionSlug).catch(() => null) : null;
+      const title = seo.title || (entry ? entryTitle(entry.data, collection?.titleField) : "") || data.route.page.title;
+      const description = seo.description || (entry ? text(entry.data.seoDescription ?? entry.data.excerpt ?? entry.data.description) : "");
+      // A template's search image is shared by all entries, so prefer the entry's own image (e.g. its cover).
+      const imageUrl = (entry && collection ? entryImage(entry.data, collection) : null) ?? seo.image?.url ?? null;
+      const absolute = (url: string) => (config.siteUrl ? new URL(url, config.siteUrl).toString() : url);
+      const path = slugToPath(slug);
       return {
         title,
         description: description || undefined,
         robots: seo.noIndex ? { index: false, follow: false } : undefined,
+        alternates: config.siteUrl ? { canonical: absolute(path) } : undefined,
         openGraph: {
           title,
           description: description || undefined,
-          images: seo.image?.url ? [{ url: config.siteUrl ? new URL(seo.image.url, config.siteUrl).toString() : seo.image.url }] : undefined,
+          url: config.siteUrl ? absolute(path) : undefined,
+          images: imageUrl ? [{ url: absolute(imageUrl) }] : undefined,
+          ...(entry ? { type: "article" as const, publishedTime: entry.publishedAt ?? undefined } : {}),
         },
       };
+    },
+
+    /**
+     * Every public URL for `app/sitemap.ts`: published pages and published collection entries.
+     * Pass `baseUrl` when `siteUrl` is not set in the config (sitemaps need absolute URLs).
+     */
+    async sitemap(opts: { baseUrl?: string } = {}): Promise<MetadataRoute.Sitemap> {
+      await ready();
+      const base = (opts.baseUrl ?? config.siteUrl ?? "").replace(/\/$/, "");
+      const items = await cols.listPublicPaths();
+      return items.map((i) => ({ url: base + (i.path === "/" ? "/" : i.path), lastModified: i.lastModified }));
     },
 
     /** Query published entries from server code. Works for code collections too. */
@@ -110,3 +130,22 @@ export function createCms(config: CmsConfig) {
 }
 
 export type Cms = ReturnType<typeof createCms>;
+
+function text(v: unknown): string {
+  return typeof v === "string" ? v : "";
+}
+
+/** The entry's search title: an explicit seoTitle field, else the collection's title field, else "title". */
+function entryTitle(data: Record<string, unknown>, titleField: string | null | undefined): string {
+  return text(data.seoTitle) || (titleField ? text(data[titleField]) : "") || text(data.title);
+}
+
+/** The first image field of the entry that has a value, in schema order. */
+function entryImage(data: Record<string, unknown>, c: cols.Collection): string | null {
+  for (const f of c.fields) {
+    if (f.type !== "image" || f.archived) continue;
+    const url = (data[f.key] as { url?: unknown } | null)?.url;
+    if (typeof url === "string" && url) return url;
+  }
+  return null;
+}

@@ -94,7 +94,7 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
     }
   };
 
-  const liveUrl = current?.publishedData && c.basePath && c.templatePageId && current.slug ? `${c.basePath}/${current.slug}` : null;
+  const liveUrl = current?.publishedData && c.basePath && c.templatePublished && current.slug ? `${c.basePath}/${current.slug}` : null;
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 260px", gap: 24, alignItems: "start" }}>
@@ -124,6 +124,7 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
             <StatusBadge status={dirty ? "changed" : current.status} />
           </div>
         )}
+        {!isGlobal && <PageUrlNotice collection={c} />}
         {!isGlobal && (
           <FormField label="Slug" htmlFor="entry-slug" help={c.basePath ? `URL: ${c.basePath}/${slug || "…"}` : "Leave empty to generate it from the title."}>
             <input
@@ -169,6 +170,24 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
           </div>
         )}
       </aside>
+    </div>
+  );
+}
+
+/** Explains why an entry of a collection with its own pages is not reachable at its URL yet. */
+function PageUrlNotice({ collection: c }: { collection: Collection }) {
+  if (!c.basePath || c.templatePublished) return null;
+  return (
+    <div className="notice small">
+      {c.templatePageId ? (
+        <>
+          Entries go live at <code>{c.basePath}/…</code> once the <Link to={`pages/${c.templatePageId}`}>entry page template</Link> is published.
+        </>
+      ) : (
+        <>
+          Entries can't be opened at <code>{c.basePath}/…</code> yet: <Link to={`collections/${c.slug}/schema`}>design the entry page</Link> first.
+        </>
+      )}
     </div>
   );
 }

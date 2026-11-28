@@ -58,7 +58,7 @@ interface History {
 }
 
 function Editor({ initial }: { initial: PageRecord }) {
-  const { meta, toast, collections, user } = useAdmin();
+  const { meta, toast, collections, user, refreshCollections } = useAdmin();
   const router = useRouter();
   const readOnly = user.role === "viewer";
   const components = useMemo(() => new Map(meta.components.map((c) => [c.name, c])), [meta.components]);
@@ -288,6 +288,8 @@ function Editor({ initial }: { initial: PageRecord }) {
     try {
       await api.patch(`pages/${page.id}`, { draft: content });
       setPage(await api.post<PageRecord>(`pages/${page.id}/publish`));
+      // Publishing a template puts its collection's entries live; the admin shows that state.
+      if (page.templateFor) await refreshCollections();
       setSaving("saved");
       toast("Published");
     } catch (e: any) {
@@ -563,7 +565,7 @@ function PageSettings({
   onSeo: (s: SeoData) => void;
   onPage: (p: PageRecord) => void;
 }) {
-  const { toast } = useAdmin();
+  const { toast, refreshCollections } = useAdmin();
   const router = useRouter();
   const [title, setTitle] = useState(page.title);
   const [path, setPath] = useState(page.path ?? "");
@@ -579,6 +581,7 @@ function PageSettings({
     try {
       const p = await api.post<PageRecord>(`pages/${page.id}/${what}`);
       onPage(p);
+      if (page.templateFor) await refreshCollections();
       if (what === "revert") window.location.reload();
       else toast("Unpublished");
     } catch (e: any) {
