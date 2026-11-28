@@ -1,4 +1,4 @@
-import { defineCollection, defineConfig } from "@ded-cms/core";
+import { defineCollection, defineConfig } from "@bramdenelzen/ded-cms";
 import { components } from "@/components/cms";
 
 export default defineConfig({

@@ -1,4 +1,4 @@
-import { defineComponent, f } from "@ded-cms/core";
+import { defineComponent, f } from "@bramdenelzen/ded-cms";
 import { Text } from "./component";
 
 export const text = defineComponent({

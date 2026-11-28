@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Developers | Code (client repo) | Components (including the header and footer), their fields and previews, code collections, white-label config |
 | Marketers | Postgres | Pages, the site layout (header, footer, menus), collections and their schemas, entries, globals, media |
-| The agency | `@ded-cms/core` | The CMS itself, shared by all clients |
+| The agency | `@bramdenelzen/ded-cms` | The CMS itself, shared by all clients |
 
 A new component ships with a deploy. A new collection or field never needs a deploy.
 
@@ -31,7 +31,7 @@ Draft and published versions are separate columns, so editing never touches the 
 
 ## Package and app
 
-`@ded-cms/core` holds all CMS behaviour behind a small facade (`createCms`, `AdminLayout`, `PreviewRoot`, `withDedCms`). A client app only re-exports it from the route files Next.js requires, plus its own components and config, so upgrading a client is a version bump. See "Project wiring" in `packages/core/AGENTS.md` for the file list and what has to stay in the app.
+`@bramdenelzen/ded-cms` holds all CMS behaviour behind a small facade (`createCms`, `AdminLayout`, `PreviewRoot`, `withDedCms`). A client app only re-exports it from the route files Next.js requires, plus its own components and config, so upgrading a client is a version bump. See "Project wiring" in `packages/core/AGENTS.md` for the file list and what has to stay in the app.
 
 ## A page is a tree
 

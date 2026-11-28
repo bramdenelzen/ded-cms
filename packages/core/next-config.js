@@ -3,7 +3,7 @@
  *
  * ```ts
  * // next.config.ts
- * import { withDedCms } from "@ded-cms/core/next-config";
+ * import { withDedCms } from "@bramdenelzen/ded-cms/next-config";
  * export default withDedCms({ output: "standalone" });
  * ```
  *
@@ -17,7 +17,7 @@ export function withDedCms(config = {}) {
   return {
     ...config,
     // The package ships TypeScript source, so Next compiles it with the app.
-    transpilePackages: [...new Set([...(config.transpilePackages ?? []), "@ded-cms/core"])],
+    transpilePackages: [...new Set([...(config.transpilePackages ?? []), "@bramdenelzen/ded-cms"])],
     // The dev badge would show up inside the editor canvas and gallery thumbnails.
     devIndicators: config.devIndicators ?? false,
   };

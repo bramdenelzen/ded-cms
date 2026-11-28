@@ -1,4 +1,4 @@
-import type { ImageValue, LinkValue, MenuItem } from "@ded-cms/core";
+import type { ImageValue, LinkValue, MenuItem } from "@bramdenelzen/ded-cms";
 import { NavMenu } from "./nav-menu";
 import styles from "./styles.module.css";
 

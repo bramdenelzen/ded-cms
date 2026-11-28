@@ -2,7 +2,7 @@
 
 ded-cms is a Next.js native CMS. **Developers write React components. Marketers build pages from them in a visual editor, and own all content data**: collections (blog posts, team members…), their schemas, globals (site settings) and pages.
 
-This file is the contract for writing code in a client project that uses `@ded-cms/core`. Read it fully before adding or changing a component.
+This file is the contract for writing code in a client project that uses `@bramdenelzen/ded-cms`. Read it fully before adding or changing a component.
 
 ## Golden rules
 
@@ -24,10 +24,10 @@ src/components/cms/quote/
   definition.ts       the link to the CMS: name, fields, slots, preview examples
 ```
 
-**component.tsx** is a plain React component with its own props type. It may import types such as `ImageValue` from `@ded-cms/core` and the `RichText` helper from `@ded-cms/core/render`, nothing else from the CMS.
+**component.tsx** is a plain React component with its own props type. It may import types such as `ImageValue` from `@bramdenelzen/ded-cms` and the `RichText` helper from `@bramdenelzen/ded-cms/render`, nothing else from the CMS.
 
 ```tsx
-import type { ImageValue } from "@ded-cms/core";
+import type { ImageValue } from "@bramdenelzen/ded-cms";
 import styles from "./styles.module.css";
 
 export interface QuoteProps {
@@ -61,7 +61,7 @@ export function Quote({ text, author, photo, tone }: QuoteProps) {
 **definition.ts** contains no markup and no styling. It only tells the CMS how marketers configure the component:
 
 ```ts
-import { defineComponent, f } from "@ded-cms/core";
+import { defineComponent, f } from "@bramdenelzen/ded-cms";
 import { Quote } from "./component";
 
 export const quote = defineComponent({
@@ -254,15 +254,15 @@ Don't read a global to build the header, footer or navigation: those belong in t
 
 ## Project wiring (already done in a new project)
 
-The app only wires the CMS into Next.js. All CMS behaviour lives in `@ded-cms/core`, so a client site picks up fixes and features by bumping the package version; never copy CMS logic into an app. Each file below is a re-export or a one-line call:
+The app only wires the CMS into Next.js. All CMS behaviour lives in `@bramdenelzen/ded-cms`, so a client site picks up fixes and features by bumping the package version; never copy CMS logic into an app. Each file below is a re-export or a one-line call:
 
 | File | Contents |
 | --- | --- |
-| `next.config.ts` | `export default withDedCms({ ...yourConfig })` from `@ded-cms/core/next-config` |
+| `next.config.ts` | `export default withDedCms({ ...yourConfig })` from `@bramdenelzen/ded-cms/next-config` |
 | `cms.config.ts` | `defineConfig({ components, collections, admin, siteUrl })` |
-| `src/cms.ts` | `export const cms = createCms(config)` from `@ded-cms/core/server` (server only) |
+| `src/cms.ts` | `export const cms = createCms(config)` from `@bramdenelzen/ded-cms/server` (server only) |
 | `app/api/cms/[...path]/route.ts` | `export const { GET, POST, PATCH, PUT, DELETE } = cms.handlers` |
-| `app/(cms)/layout.tsx` | `metadata = adminMetadata(config)` and `<AdminLayout config={config}>` from `@ded-cms/core/admin/layout` |
+| `app/(cms)/layout.tsx` | `metadata = adminMetadata(config)` and `<AdminLayout config={config}>` from `@bramdenelzen/ded-cms/admin/layout` |
 | `app/(cms)/admin/[[...path]]/page.tsx` | `export default cms.AdminPage` |
 | `app/(site)/[[...slug]]/page.tsx` | `export default cms.Page` and `export const generateMetadata = cms.generateMetadata` |
 | `app/sitemap.ts` | `export default cms.sitemap` |
@@ -279,13 +279,13 @@ The site and the admin use **separate root layouts** (route groups), so site CSS
 
 | Import | Export | Use |
 | --- | --- | --- |
-| `@ded-cms/core` | `defineConfig`, `defineComponent`, `defineCollection`, `f`, types (`Entry`, `ImageValue`, `LinkValue`…) | Config and component definitions; safe in any environment |
-| `@ded-cms/core/render` | `RichText`, `RenderNodes` | Inside components |
-| `@ded-cms/core/server` | `createCms(config)` | The server facade, below |
-| `@ded-cms/core/server` | `siteOrigin(siteUrl?)` | The site's public origin: `siteUrl`, else the request host |
-| `@ded-cms/core/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme) |
-| `@ded-cms/core/preview` | `PreviewRoot` | Editor canvas; render it from a client page |
-| `@ded-cms/core/next-config` | `withDedCms(nextConfig)` | Adds `@ded-cms/core` to `transpilePackages` and hides the dev badge in previews |
+| `@bramdenelzen/ded-cms` | `defineConfig`, `defineComponent`, `defineCollection`, `f`, types (`Entry`, `ImageValue`, `LinkValue`…) | Config and component definitions; safe in any environment |
+| `@bramdenelzen/ded-cms/render` | `RichText`, `RenderNodes` | Inside components |
+| `@bramdenelzen/ded-cms/server` | `createCms(config)` | The server facade, below |
+| `@bramdenelzen/ded-cms/server` | `siteOrigin(siteUrl?)` | The site's public origin: `siteUrl`, else the request host |
+| `@bramdenelzen/ded-cms/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme) |
+| `@bramdenelzen/ded-cms/preview` | `PreviewRoot` | Editor canvas; render it from a client page |
+| `@bramdenelzen/ded-cms/next-config` | `withDedCms(nextConfig)` | Adds `@bramdenelzen/ded-cms` to `transpilePackages` and hides the dev badge in previews |
 
 What `createCms(config)` returns:
 

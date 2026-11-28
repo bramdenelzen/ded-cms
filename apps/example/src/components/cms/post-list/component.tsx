@@ -1,4 +1,4 @@
-import type { Entry, ImageValue } from "@ded-cms/core";
+import type { Entry, ImageValue } from "@bramdenelzen/ded-cms";
 import { formatDate } from "@/lib/format";
 import styles from "./styles.module.css";
 

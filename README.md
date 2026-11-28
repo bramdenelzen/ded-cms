@@ -43,7 +43,7 @@ pnpm seed
 
 | Path | What it is |
 | --- | --- |
-| `packages/core` | `@ded-cms/core`: the CMS (server API, admin panel, editor, renderer). Shared by every client. |
+| `packages/core` | `@bramdenelzen/ded-cms`: the CMS (server API, admin panel, editor, renderer). Shared by every client. |
 | `packages/core/AGENTS.md` | **How to write components.** The contract for developers and AI agents. |
 | `apps/example` | An example client site: components, config and one-line route files that re-export the CMS. Copy it to start a new client. |
 | `docs/architecture.md` | How the pieces fit together and why. |
@@ -55,7 +55,7 @@ pnpm seed
 2. Replace the components in `src/components/cms` with the client's own, following `packages/core/AGENTS.md`.
 3. Set the white-label options in `cms.config.ts`. Give the client header and footer components (see `site-header/` and `site-footer/`); marketers build the site layout with them under Pages → Site layout.
 4. Deploy. New components ship with a normal deploy; content and schemas stay in the client's database.
-5. To upgrade the CMS, bump `@ded-cms/core`. The app holds no CMS logic, only re-exports (see "Project wiring" in `packages/core/AGENTS.md`).
+5. To upgrade the CMS, bump `@bramdenelzen/ded-cms`. The app holds no CMS logic, only re-exports (see "Project wiring" in `packages/core/AGENTS.md`).
 
 ## Scripts
 
@@ -66,7 +66,9 @@ pnpm seed
 | `pnpm typecheck` | Type-check every package |
 | `pnpm seed` | Demo content through the API (app must be running) |
 
-## Publishing `@ded-cms/core`
+## Publishing `@bramdenelzen/ded-cms`
+
+The package is published under the npm user scope `@bramdenelzen`, so it has to be published from the npm account named `bramdenelzen`.
 
 The package is built to JavaScript and type declarations on pack (`packages/core/scripts/build.mjs`); inside this monorepo the example app keeps using the TypeScript source directly.
 
@@ -74,7 +76,7 @@ The package is built to JavaScript and type declarations on pack (`packages/core
 git checkout main && git pull
 pnpm install
 cd packages/core
-npm version patch          # or minor / major; bumps package.json
+npm version patch          # later releases only (or minor / major); the first release is 0.1.0
 npm login                  # once
 pnpm publish --access public
 ```

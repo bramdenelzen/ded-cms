@@ -1,6 +1,6 @@
 "use client";
 
-import { PreviewRoot } from "@ded-cms/core/preview";
+import { PreviewRoot } from "@bramdenelzen/ded-cms/preview";
 import { components } from "@/components/cms";
 
 /**

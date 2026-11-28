@@ -10,7 +10,7 @@ importers:
 
   apps/example:
     dependencies:
-      '@ded-cms/core':
+      '@bramdenelzen/ded-cms':
         specifier: workspace:*
         version: link:../../packages/core
       next:
