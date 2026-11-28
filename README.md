@@ -44,7 +44,7 @@ pnpm seed
 | --- | --- |
 | `packages/core` | `@ded-cms/core`: the CMS (server API, admin panel, editor, renderer). Shared by every client. |
 | `packages/core/AGENTS.md` | **How to write components.** The contract for developers and AI agents. |
-| `apps/example` | An example client site. Copy it to start a new client. |
+| `apps/example` | An example client site: components, config and one-line route files that re-export the CMS. Copy it to start a new client. |
 | `docs/architecture.md` | How the pieces fit together and why. |
 | `Dockerfile`, `docker-compose*.yml` | Development and production containers. |
 
@@ -54,6 +54,7 @@ pnpm seed
 2. Replace the components in `src/components/cms` with the client's own, following `packages/core/AGENTS.md`.
 3. Set the white-label options in `cms.config.ts`.
 4. Deploy. New components ship with a normal deploy; content and schemas stay in the client's database.
+5. To upgrade the CMS, bump `@ded-cms/core`. The app holds no CMS logic, only re-exports (see "Project wiring" in `packages/core/AGENTS.md`).
 
 ## Scripts
 

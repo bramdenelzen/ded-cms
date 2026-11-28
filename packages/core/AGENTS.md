@@ -189,7 +189,7 @@ Entries are live only when the entry is published, has a slug, and the template 
 
 ### Sitemap
 
-`cms.sitemap({ baseUrl })` lists every published page and every live entry (pages and templates marked "hide from search engines" are left out). Wire it in `app/sitemap.ts` with `export const dynamic = "force-dynamic"`: the list comes from the database, and the production build has no database. Do not use `generateStaticParams` for CMS routes for the same reason.
+`cms.sitemap` lists every published page and every live entry (pages and templates marked "hide from search engines" are left out). `app/sitemap.ts` is one line: `export default cms.sitemap`. URLs use `siteUrl` from the config, or the host of the request when it isn't set. Everything that reads marketer data runs per request (the core calls Next's `connection()`), because content changes without a deploy and the production build has no database. Do not use `generateStaticParams` for CMS routes for the same reason.
 
 ## Collections defined in code
 
@@ -222,17 +222,57 @@ Marketers can rename or delete globals and collections, so always handle `null` 
 
 ## Project wiring (already done in a new project)
 
-| File | Purpose |
-| --- | --- |
-| `cms.config.ts` | `defineConfig({ components, collections, admin })` |
-| `src/cms.ts` | `export const cms = createCms(config)` (server only) |
-| `app/api/cms/[...path]/route.ts` | `export const { GET, POST, PATCH, PUT, DELETE } = cms.handlers` |
-| `app/(cms)/layout.tsx` + `app/(cms)/admin/[[...path]]/page.tsx` | Admin panel with its own root layout and `@ded-cms/core/admin.css` |
-| `app/(preview)/cms-preview/…` | Editor canvas and gallery thumbnails. Loads the site CSS, no header or footer. |
-| `app/(site)/[[...slug]]/page.tsx` | Renders published pages: `cms.renderPage(slug)` and `cms.metadata(slug)` |
-| `app/sitemap.ts`, `app/robots.ts` | `cms.sitemap({ baseUrl })` and a robots file that points to it; both dynamic |
+The app only wires the CMS into Next.js. All CMS behaviour lives in `@ded-cms/core`, so a client site picks up fixes and features by bumping the package version; never copy CMS logic into an app. Each file below is a re-export or a one-line call:
 
-The site and the admin use **separate root layouts**, so site CSS and admin CSS never mix.
+| File | Contents |
+| --- | --- |
+| `next.config.ts` | `export default withDedCms({ ...yourConfig })` from `@ded-cms/core/next-config` |
+| `cms.config.ts` | `defineConfig({ components, collections, admin, siteUrl })` |
+| `src/cms.ts` | `export const cms = createCms(config)` from `@ded-cms/core/server` (server only) |
+| `app/api/cms/[...path]/route.ts` | `export const { GET, POST, PATCH, PUT, DELETE } = cms.handlers` |
+| `app/(cms)/layout.tsx` | `metadata = adminMetadata(config)` and `<AdminLayout config={config}>` from `@ded-cms/core/admin/layout` |
+| `app/(cms)/admin/[[...path]]/page.tsx` | `export default cms.AdminPage` |
+| `app/(site)/[[...slug]]/page.tsx` | `export default cms.Page` and `export const generateMetadata = cms.generateMetadata` |
+| `app/sitemap.ts` | `export default cms.sitemap` |
+| `app/robots.ts` | `export default cms.robots` |
+| `app/(preview)/layout.tsx` | Root layout for the editor canvas: imports the site CSS, no header or footer |
+| `app/(preview)/cms-preview/page.tsx` | `"use client"` page rendering `<PreviewRoot components={components} />` |
+
+No file needs `export const dynamic`: the core opts CMS routes out of prerendering itself.
+
+The site and the admin use **separate root layouts** (route groups), so site CSS and admin CSS never mix.
+
+### Public API
+
+| Import | Export | Use |
+| --- | --- | --- |
+| `@ded-cms/core` | `defineConfig`, `defineComponent`, `defineCollection`, `f`, types (`Entry`, `ImageValue`, `LinkValue`…) | Config and component definitions; safe in any environment |
+| `@ded-cms/core/render` | `RichText`, `RenderNodes` | Inside components |
+| `@ded-cms/core/server` | `createCms(config)` | The server facade, below |
+| `@ded-cms/core/server` | `siteOrigin(siteUrl?)` | The site's public origin: `siteUrl`, else the request host |
+| `@ded-cms/core/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme) |
+| `@ded-cms/core/preview` | `PreviewRoot` | Editor canvas; render it from a client page |
+| `@ded-cms/core/next-config` | `withDedCms(nextConfig)` | Adds `@ded-cms/core` to `transpilePackages` and hides the dev badge in previews |
+
+What `createCms(config)` returns:
+
+| Member | Wire it as / use it for |
+| --- | --- |
+| `handlers` | `{ GET, POST, PATCH, PUT, DELETE }` for the API route |
+| `Page`, `generateMetadata` | Default export and `generateMetadata` of the site catch-all |
+| `AdminPage` | Default export of the admin catch-all |
+| `sitemap`, `robots` | Default exports of `app/sitemap.ts` and `app/robots.ts` |
+| `renderPage(slug)`, `metadata(slug)` | Lower-level versions of `Page` / `generateMetadata`, for a custom catch-all. `renderPage` returns `null` when nothing lives at the path. |
+| `getGlobal(slug)`, `find(query)`, `createEntry(collection, data)` | Reading marketer data and writing to code collections from server code |
+| `adminMeta()` | The serializable admin config, for a custom admin mount |
+
+### What stays in the app, and why
+
+- **Your components, `cms.config.ts` and site CSS.** That is the client's own code.
+- **The route files above.** Next.js only discovers routes inside the app's `app/` folder, so each needs a file, but each is a re-export.
+- **`app/(preview)/cms-preview/page.tsx`.** Components hold render functions, which can't be passed from a Server Component to a Client Component. The client page has to import your `components` itself, so it can't live in the package.
+- **Site chrome** (`app/(site)/layout.tsx`, `not-found.tsx`): header, footer and 404 are the site's design. Read globals with `cms.getGlobal` there.
+- **Route segment config** such as `export const runtime` or `maxDuration`, if you need it: Next reads these as literals from the route file and does not follow re-exports.
 
 ## White-labeling the admin
 

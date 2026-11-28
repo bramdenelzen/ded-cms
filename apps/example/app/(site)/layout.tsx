@@ -2,8 +2,6 @@ import "@/styles/site.css";
 import type { LinkValue } from "@ded-cms/core";
 import { cms } from "@/cms";
 
-export const dynamic = "force-dynamic";
-
 /**
  * Site settings come from the "site-settings" global, which marketers edit in the admin.
  * Code must cope with it missing, because marketers own globals.
