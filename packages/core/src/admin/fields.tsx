@@ -25,6 +25,7 @@ import {
   MENU_DEFAULT_DEPTH,
 } from "../shared/fields";
 import { api, type EntryRecord, type MediaRecord } from "./api";
+import { MarkdownEditor } from "./markdown-editor";
 import { Button, Dialog, FormField, Switch, useAdmin } from "./ui";
 
 export interface BindOptions {
@@ -175,10 +176,7 @@ function Control({
       );
     case "richText":
       return (
-        <>
-          <textarea id={id} className="textarea mono" rows={8} value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} />
-          <span className="field-help">Markdown: **bold**, *italic*, [link](https://…), # Heading, - list</span>
-        </>
+        <MarkdownEditor id={id} value={(value as string) ?? ""} onChange={onChange} />
       );
     case "number":
       return (

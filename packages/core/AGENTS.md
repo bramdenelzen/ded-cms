@@ -99,7 +99,7 @@ TypeScript checks that the component's props match the fields: if `tone` offered
 | --- | --- | --- | --- |
 | `f.text()` | `string` | single line | `placeholder`, `default` |
 | `f.textarea()` | `string` | multi line | |
-| `f.richText()` | `string` (Markdown) | Markdown editor | Render with `<RichText value={...} />`. Raw HTML is not rendered. |
+| `f.richText()` | `string` (Markdown) | formatted text editor (toolbar + "Markdown" source toggle) | Stored as Markdown. Render with `<RichText value={...} />`. The editor offers only what `RichText` renders: headings, bold, italic, inline code, links, lists, quotes, code blocks, dividers. Raw HTML is not rendered. |
 | `f.number()` | `number` | number input | `min`, `max` |
 | `f.boolean()` | `boolean` | switch | |
 | `f.date()` | `string` (`YYYY-MM-DD`) or `""` | date picker | |
@@ -387,7 +387,7 @@ The admin uses only design tokens: CSS variables prefixed `--cms-`. No admin rul
 | Group | Tokens |
 | --- | --- |
 | Colour | `--cms-color-brand`, `-brand-foreground`, `-background`, `-surface`, `-surface-muted`, `-border`, `-border-strong`, `-text`, `-text-muted`, `-danger`, `-danger-foreground`, `-success`, `-warning`, `-selection`, `-selection-foreground`, `-switch-thumb`, `-backdrop`, `-shadow` |
-| Shape and type | `--cms-radius`, `--cms-font-sans`, `--cms-font-size-xs` … `-2xl` |
+| Shape and type | `--cms-radius`, `--cms-font-sans`, `--cms-font-mono`, `--cms-font-size-xs` … `-2xl` |
 | Spacing | `--cms-space-1`, `-2`, `-3`, `-4`, `-6`, `-8`, `-12` |
 | Derived | `--cms-focus-ring`, `--cms-shadow-sm`, `--cms-shadow-lg` (built from the colour tokens) |
 
