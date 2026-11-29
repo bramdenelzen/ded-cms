@@ -68,7 +68,15 @@ export function RenderNodes({ nodes, components, edit, outlet }: RenderNodesProp
       const def = map.get(node.type);
       if (!def) {
         const missing = edit ? (
-          <div style={{ padding: 16, border: "1px dashed #d4d4d8", color: "#71717a", fontFamily: "system-ui", fontSize: 14 }}>
+          <div
+            style={{
+              padding: 16,
+              border: "1px dashed var(--cms-color-border-strong)",
+              color: "var(--cms-color-text-muted)",
+              fontFamily: "var(--cms-font-sans)",
+              fontSize: 14,
+            }}
+          >
             Unknown component “{node.type}”. It may have been removed from the code.
           </div>
         ) : null;

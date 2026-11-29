@@ -188,7 +188,7 @@ function EntriesList({ collection: c }: { collection: Collection }) {
         }
       />
       <div className="row" style={{ position: "relative", maxWidth: 360 }}>
-        <Search size={14} style={{ position: "absolute", left: 10, color: "var(--text-muted)" }} />
+        <Search size={14} style={{ position: "absolute", left: 10, color: "var(--cms-color-text-muted)" }} />
         <input className="input" style={{ paddingLeft: 30 }} placeholder={`Search ${c.name.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search entries" />
       </div>
       {error && <div className="notice error">{error}</div>}

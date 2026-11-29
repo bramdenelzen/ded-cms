@@ -375,14 +375,30 @@ admin: {
   name: "Acme Studio",
   logo: { light: "/brand/logo.svg", dark: "/brand/logo-white.svg" },
   favicon: "/brand/favicon.ico",
-  theme: { brand: "#e11d48", brandForeground: "#ffffff", radius: "4px", font: "Geist", mode: "dark" },
+  theme: { mode: "dark", brand: "#e11d48", brandForeground: "#ffffff", radius: "4px", font: "Geist" },
   login: { tagline: "Edit the Acme website" },
 }
 ```
 
-Only these four tokens are themable, so contrast and layout stay predictable. All admin styles use the CSS variables in `admin.css`.
+### Design tokens
 
-`mode: "dark"` swaps the admin's neutral colours (backgrounds, borders, text) for a dark set; use it when the brand's own site is dark. The default is `"light"`. On a dark admin the sidebar and login use `logo.dark` when it is set, otherwise `logo.light`. Pick a `brand` colour that reads on a near-black background.
+The admin uses only design tokens: CSS variables prefixed `--cms-`. No admin rule or component uses a literal colour, so a theme reaches every screen, including the editor's selection outline and empty slots in the canvas. The prefix keeps them apart from your site's own variables (`--radius`, `--surface`), which share the canvas document with the editor overlay.
+
+| Group | Tokens |
+| --- | --- |
+| Colour | `--cms-color-brand`, `-brand-foreground`, `-background`, `-surface`, `-surface-muted`, `-border`, `-border-strong`, `-text`, `-text-muted`, `-danger`, `-danger-foreground`, `-success`, `-warning`, `-selection`, `-selection-foreground`, `-switch-thumb`, `-backdrop`, `-shadow` |
+| Shape and type | `--cms-radius`, `--cms-font-sans`, `--cms-font-size-xs` … `-2xl` |
+| Spacing | `--cms-space-1`, `-2`, `-3`, `-4`, `-6`, `-8`, `-12` |
+| Derived | `--cms-focus-ring`, `--cms-shadow-sm`, `--cms-shadow-lg` (built from the colour tokens) |
+
+Ways to theme, from simplest:
+
+1. **`mode: "dark"`** switches to the built-in dark set. Use it when the brand's own site is dark. On a dark admin the sidebar and login use `logo.dark` when it is set.
+2. **`brand`, `brandForeground`, `radius`, `font`** set the most common tokens.
+3. **`colors`** overrides any colour token by name, on top of the light or dark set: `colors: { surface: "#111113", "text-muted": "#8a8a8a" }`.
+4. **Your own CSS** may override any `--cms-*` token, for example in a stylesheet imported by `app/(cms)/layout.tsx`. Prefer config: it is typed.
+
+Token names are a public API: they are only renamed in a major version. Check contrast when you change colours.
 
 ## Checklist before you finish a component
 
