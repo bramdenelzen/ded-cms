@@ -185,6 +185,11 @@ export interface AdminTheme {
   brandForeground?: string;
   radius?: string;
   font?: string;
+  /**
+   * "dark" switches the admin's neutral colours (backgrounds, borders, text) to a dark set,
+   * for brands whose own site is dark. Brand, radius and font still apply. Default "light".
+   */
+  mode?: "light" | "dark";
 }
 
 export interface AdminConfig {

@@ -103,7 +103,7 @@ function Shell({ children }: { children: ReactNode }) {
     <div className="shell">
       <nav className="sidebar" aria-label="Main">
         <div className="brand">
-          {meta.admin.logo ? <img src={meta.admin.logo.light} alt="" /> : null}
+          {meta.admin.logo ? <img src={adminLogo(meta.admin)} alt="" /> : null}
           <span>{meta.admin.name}</span>
         </div>
         <Link to="pages" className="nav-link" aria-current={current("pages") ?? (pathname === BASE ? "page" : undefined)}>
@@ -191,7 +191,7 @@ function AuthScreen({ meta, setup, onDone }: { meta: AdminMeta; setup: boolean; 
       <form className="card" onSubmit={submit}>
         <div className="card-body">
           <div className="brand" style={{ padding: 0 }}>
-            {meta.admin.logo ? <img src={meta.admin.logo.light} alt="" /> : null}
+            {meta.admin.logo ? <img src={adminLogo(meta.admin)} alt="" /> : null}
             <span>{meta.admin.name}</span>
           </div>
           <div>
@@ -226,4 +226,11 @@ function AuthScreen({ meta, setup, onDone }: { meta: AdminMeta; setup: boolean; 
       </form>
     </div>
   );
+}
+
+/** The logo for the admin's colour mode: `logo.dark` on a dark admin when it is set. */
+function adminLogo(admin: AdminMeta["admin"]): string | undefined {
+  const logo = admin.logo;
+  if (!logo) return undefined;
+  return admin.theme?.mode === "dark" ? (logo.dark ?? logo.light) : logo.light;
 }

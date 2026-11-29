@@ -373,14 +373,16 @@ What `createCms(config)` returns:
 ```ts
 admin: {
   name: "Acme Studio",
-  logo: { light: "/brand/logo.svg" },
+  logo: { light: "/brand/logo.svg", dark: "/brand/logo-white.svg" },
   favicon: "/brand/favicon.ico",
-  theme: { brand: "#e11d48", brandForeground: "#ffffff", radius: "4px", font: "Geist" },
+  theme: { brand: "#e11d48", brandForeground: "#ffffff", radius: "4px", font: "Geist", mode: "dark" },
   login: { tagline: "Edit the Acme website" },
 }
 ```
 
 Only these four tokens are themable, so contrast and layout stay predictable. All admin styles use the CSS variables in `admin.css`.
+
+`mode: "dark"` swaps the admin's neutral colours (backgrounds, borders, text) for a dark set; use it when the brand's own site is dark. The default is `"light"`. On a dark admin the sidebar and login use `logo.dark` when it is set, otherwise `logo.light`. Pick a `brand` colour that reads on a near-black background.
 
 ## Checklist before you finish a component
 

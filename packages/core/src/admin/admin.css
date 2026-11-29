@@ -2,6 +2,7 @@
  * ded-cms admin styles.
  * Everything is driven by design tokens (CSS variables). White-label themes only
  * override --brand, --brand-foreground, --radius and --font-sans (see AdminConfig.theme).
+ * theme.mode "dark" puts data-theme="dark" on <html>, which swaps the neutrals below.
  */
 :root {
   /* themable */
@@ -23,6 +24,8 @@
   --warning: #d97706;
   --selection: #2563eb;
   --focus: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand);
+  --backdrop: rgb(0 0 0 / 0.35);
+  color-scheme: light;
 
   /* scales */
   --space-1: 4px;
@@ -40,6 +43,25 @@
   --text-2xl: 24px;
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
   --shadow-lg: 0 10px 30px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06);
+}
+
+/* dark neutrals (theme.mode "dark") */
+:root[data-theme="dark"] {
+  --background: #0a0a0a;
+  --surface: #18181b;
+  --surface-muted: #27272a;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --text: #fafafa;
+  --text-muted: #a1a1aa;
+  --danger: #f87171;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --selection: #60a5fa;
+  --backdrop: rgb(0 0 0 / 0.6);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 10px 30px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+  color-scheme: dark;
 }
 
 *,
@@ -294,7 +316,7 @@ body.ded {
   color: var(--brand-foreground);
 }
 .btn-primary:hover {
-  background: color-mix(in srgb, var(--brand) 85%, white);
+  background: color-mix(in srgb, var(--brand) 85%, var(--surface));
 }
 .btn-ghost {
   border-color: transparent;
@@ -304,7 +326,7 @@ body.ded {
   color: var(--danger);
 }
 .btn-danger:hover {
-  background: color-mix(in srgb, var(--danger) 8%, white);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
 }
 .btn-sm {
   height: 28px;
@@ -506,7 +528,7 @@ body.ded {
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.35);
+  background: var(--backdrop);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -960,8 +982,8 @@ body.ded {
   font-size: var(--text-sm);
 }
 .notice.error {
-  border-color: color-mix(in srgb, var(--danger) 40%, white);
-  background: color-mix(in srgb, var(--danger) 6%, white);
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--surface));
+  background: color-mix(in srgb, var(--danger) 6%, var(--surface));
   color: var(--danger);
 }
 .loading {
