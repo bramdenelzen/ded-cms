@@ -6,3 +6,4 @@ uploads
 .DS_Store
 next-env.d.ts
 dist
+coverage

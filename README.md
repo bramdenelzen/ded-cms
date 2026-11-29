@@ -64,7 +64,24 @@ pnpm seed
 | `pnpm dev` | Example app in development mode |
 | `pnpm build` / `pnpm start` | Production build and server |
 | `pnpm typecheck` | Type-check every package |
+| `pnpm test` | Run the core test suite (needs Postgres, see below) |
 | `pnpm seed` | Demo content through the API (app must be running) |
+
+## Tests
+
+The core package has a Vitest suite in `packages/core/test`, in two projects:
+
+- `test/unit`: pure logic and rendering (fields, config, page tree, `RenderNodes`, `RichText`, inbox kit). No database.
+- `test/db`: the server against a real Postgres: migrations, auth and sessions, collections and the field usage check, pages and routing, template bindings, inboxes, media, the HTTP API (roles, CSRF header, cookies) and the `createCms` facade.
+
+```bash
+docker compose up -d db    # Postgres on localhost:5432
+pnpm test                  # both projects
+pnpm --filter @bramdenelzen/ded-cms test:unit    # unit tests only, no database needed
+pnpm --filter @bramdenelzen/ded-cms test:watch   # re-run on change
+```
+
+The database tests use `TEST_DATABASE_URL` (default `postgres://ded:ded@localhost:5432/ded_test`). The database is created if missing and **wiped on every run**, so its name must end in `_test`; your dev data in `ded` is never touched. GitHub Actions runs type checks and both projects on every push and pull request (`.github/workflows/ci.yml`).
 
 ## Publishing `@bramdenelzen/ded-cms`
 
