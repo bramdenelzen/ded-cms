@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useId,
+  use,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -260,26 +261,87 @@ export function PageHeader({ crumbs, title, actions }: { crumbs?: ReactNode; tit
 }
 
 /** Load data from the API with loading and error state. */
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
-  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({
-    data: null,
-    error: null,
-    loading: true,
-  });
-  const reload = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true }));
-    try {
-      const data = await fn();
-      setState({ data, error: null, loading: false });
-    } catch (e: any) {
-      setState({ data: null, error: e?.message ?? "Failed to load", loading: false });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+type LoadResult<T> = { data: T; error: null } | { data: null; error: string };
+
+/**
+ * First loads of views that are mounting, keyed by request. A component that suspends on its
+ * first render loses its state, so the request has to live outside it until the render commits.
+ * Entries are removed on commit; one left behind (the marketer navigated away first) is dropped
+ * once it is a few seconds old, so a later visit fetches fresh data.
+ */
+const firstLoads = new Map<string, { promise: Promise<LoadResult<unknown>>; settledAt?: number }>();
+
+function settle<T>(fn: () => Promise<T>): Promise<LoadResult<T>> {
+  return Promise.resolve()
+    .then(fn)
+    .then(
+      (data) => ({ data, error: null }),
+      (e: any) => ({ data: null, error: e?.message ?? "Failed to load" }),
+    );
+}
+
+function firstLoad<T>(key: string, fn: () => Promise<T>): Promise<LoadResult<T>> {
+  let entry = firstLoads.get(key);
+  if (entry?.settledAt && Date.now() - entry.settledAt > 3000) entry = undefined;
+  if (!entry) {
+    const created: { promise: Promise<LoadResult<unknown>>; settledAt?: number } = { promise: settle(fn) };
+    created.promise.then(() => (created.settledAt = Date.now()));
+    firstLoads.set(key, created);
+    entry = created;
+  }
+  return entry.promise as Promise<LoadResult<T>>;
+}
+
+/**
+ * Data for a view. `key` identifies the request (usually its API path); a new key loads again.
+ *
+ * The first load suspends, so a view only appears once its data is there. Admin navigation runs
+ * in a transition, so React keeps the previous view on screen meanwhile instead of showing an
+ * empty view that fills in a few frames later (which read as flicker). Later loads (a new search,
+ * `reload()`) keep the current data and set `loading`.
+ */
+export function useLoad<T>(key: string, fn: () => Promise<T>) {
+  // A suspended first render keeps no refs, so this reads `firstLoads` until the view commits;
+  // after that the ref holds the settled promise and `use` returns at once.
+  const firstRef = useRef<Promise<LoadResult<T>> | null>(null);
+  firstRef.current ??= firstLoad(key, fn);
+  const first = use(firstRef.current);
+  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean; key: string }>(() => ({
+    data: first.data,
+    error: first.error,
+    loading: false,
+    key,
+  }));
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  const latest = useRef(key);
+  latest.current = key;
+
   useEffect(() => {
-    reload();
-  }, [reload]);
-  return { ...state, reload, setData: (d: T) => setState({ data: d, error: null, loading: false }) };
+    firstLoads.delete(state.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const reload = useCallback(async () => {
+    const forKey = latest.current;
+    setState((s) => ({ ...s, loading: true }));
+    const r = await settle(fnRef.current);
+    if (latest.current !== forKey) return; // a newer key took over
+    setState({ data: r.data, error: r.error, loading: false, key: forKey });
+  }, []);
+
+  useEffect(() => {
+    if (key !== state.key) reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  return {
+    data: state.data,
+    error: state.error,
+    loading: state.loading,
+    reload,
+    setData: (d: T) => setState({ data: d, error: null, loading: false, key: latest.current }),
+  };
 }
 
 export function formatDate(iso: string | null | undefined) {

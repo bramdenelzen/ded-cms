@@ -20,10 +20,8 @@ export function InboxView({ slug }: { slug: string }) {
     const t = setTimeout(() => setDebounced(q), 200);
     return () => clearTimeout(t);
   }, [q]);
-  const { data, error, loading, setData } = useLoad(
-    () => api.get<{ entries: InboxEntry[]; total: number }>(`inbox/${slug}?q=${encodeURIComponent(debounced)}&limit=200`),
-    [slug, debounced],
-  );
+  const listPath = `inbox/${slug}?q=${encodeURIComponent(debounced)}&limit=200`;
+  const { data, error, loading, setData } = useLoad(listPath, () => api.get<{ entries: InboxEntry[]; total: number }>(listPath));
 
   const fields = useMemo(() => (inbox?.fields ?? []).filter((f) => !f.archived), [inbox]);
   // The list shows a title and a one-line preview. The developer picks them with `inbox.title`

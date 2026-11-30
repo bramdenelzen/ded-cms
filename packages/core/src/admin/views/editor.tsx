@@ -33,17 +33,13 @@ import {
 import { DRAG_NEW, type FromPreview, type ToPreview } from "../../shared/protocol";
 import { api, type Collection, type EntryRecord, type PageRecord } from "../api";
 import { FieldInput, type BindOptions } from "../fields";
-import { Button, FormField, Loading, StatusBadge, Switch, href, useAdmin } from "../ui";
+import { Button, FormField, Loading, StatusBadge, Switch, href, useAdmin, useLoad } from "../ui";
 
 type Device = "desktop" | "laptop" | "tablet" | "mobile";
 const WIDTHS: Record<Device, string> = { desktop: "100%", laptop: "1280px", tablet: "768px", mobile: "390px" };
 
 export function PageEditor({ id }: { id: string }) {
-  const [page, setPage] = useState<PageRecord | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api.get<PageRecord>(`pages/${id}`).then(setPage, (e) => setError(e.message));
-  }, [id]);
+  const { data: page, error } = useLoad(`pages/${id}`, () => api.get<PageRecord>(`pages/${id}`));
   if (error) return <div className="page"><div className="notice error">{error}</div></div>;
   if (!page) return <Loading />;
   return <Editor initial={page} />;

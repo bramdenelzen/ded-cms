@@ -13,7 +13,7 @@ const ROLE_HELP: Record<Role, string> = {
 
 export function UsersView() {
   const { user: me, toast } = useAdmin();
-  const { data, reload } = useLoad(() => api.get<User[]>("users"), []);
+  const { data, reload } = useLoad("users", () => api.get<User[]>("users"));
   const [inviting, setInviting] = useState(false);
   if (me.role !== "admin") return <div className="page"><div className="notice error">Only admins can manage users.</div></div>;
   return (
