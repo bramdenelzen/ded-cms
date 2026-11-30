@@ -95,11 +95,11 @@ Rules that keep this correct:
 - The cache key includes a fingerprint of the code collections, so a deploy that changes them doesn't read old schemas.
 - A write that lands while a cached read is running would otherwise let the read store data from before the write, after the write cleared it. Each process counts its flushes; a read that sees the count change is not stored and is read again directly.
 - Next.js ignores tags over 256 characters (with only a warning), so a tag that would be longer (a deep path) is cut to 180 characters plus a hash of the whole tag.
-- Entries also expire after `cache.maxAge` seconds in the config (default 3600, `false` keeps them until cleared). This is a safety net for writes the core can't see, such as SQL run by hand; it is not how publishes reach the site.
+- Entries have no time limit (`revalidate: false`): they change only when a write revalidates their tags. Data written outside the core (SQL by hand, a restored backup) stays cached until an admin calls `POST /api/cms/cache/clear`.
 
 Tests: `test/db/cache.test.tsx` and `test/db/cache-edges.test.tsx` cover each write and its edge cases. `cache-edges` also lists every write route in `handler.ts` as clearing or not, so a new route fails the suite until someone decides. Removing any `flush` call makes at least one test fail.
 
-Limits: the default Next.js cache lives on each server's disk, and `revalidateTag` only clears it on the instance that ran the write. Running more than one instance needs a shared `cacheHandler` (for example Redis), and the in-flight write check above only sees writes in its own process, so there `cache.maxAge` bounds how long a rare race can show old data. Rendering still happens per request; only the database work is cached.
+Limits: the default Next.js cache lives on each server's disk, and `revalidateTag` only clears it on the instance that ran the write. Running more than one instance needs a shared `cacheHandler` (for example Redis). The in-flight write check above only sees writes in its own process, so with several instances a read racing a publish on another instance can stay old until the next write to the same data or a cache clear. Rendering still happens per request; only the database work is cached.
 
 ## Field deletion check
 

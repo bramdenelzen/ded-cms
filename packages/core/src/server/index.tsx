@@ -56,8 +56,6 @@ export function createCms(config: CmsConfig) {
   // A deploy that changes code collections must not read schemas cached by the previous one.
   cached.setCacheOptions({
     generation: fingerprint(JSON.stringify(config.collections ?? [])),
-    // unstable_cache refuses 0; anything not positive means "no time limit".
-    maxAge: config.cache?.maxAge === false ? false : (config.cache?.maxAge ?? 3600) > 0 ? (config.cache?.maxAge ?? 3600) : false,
   });
 
   async function ready() {

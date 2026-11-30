@@ -216,17 +216,6 @@ export interface CmsConfig {
   admin?: AdminConfig;
   /** Public base URL of the site, used for absolute links in SEO tags. */
   siteUrl?: string;
-  cache?: CacheConfig;
-}
-
-export interface CacheConfig {
-  /**
-   * Safety net, in seconds: cached site data is refreshed in the background after this long even
-   * if nothing cleared it (for example data written with raw SQL, or a second server instance
-   * that didn't see the publish). Publishing always clears the cache right away. Default 3600;
-   * `false` keeps data until it is cleared.
-   */
-  maxAge?: number | false;
 }
 
 export function defineConfig(config: CmsConfig): CmsConfig {

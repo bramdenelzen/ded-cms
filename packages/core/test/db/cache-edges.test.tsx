@@ -298,18 +298,17 @@ describe("cache edge cases", () => {
     expect(fake.options.at(-1)!.keyParts[1]).toBe(first);
   });
 
-  it("refreshes after an hour by default as a safety net, configurable", async () => {
-    const maxAge = async (cacheConfig?: { maxAge?: number | false }) => {
-      createCms({ ...config, cache: cacheConfig });
-      fake.reset();
-      await cached.layout();
-      return fake.options.at(-1)!.revalidate;
-    };
-    expect(await maxAge()).toBe(3600);
-    expect(await maxAge({ maxAge: 60 })).toBe(60);
-    expect(await maxAge({ maxAge: false })).toBe(false);
-    expect(await maxAge({ maxAge: 0 })).toBe(false);
-    expect(await maxAge({ maxAge: -5 })).toBe(false);
+  it("cached data never expires by time, only when its tags are revalidated", async () => {
+    await blog();
+    await cols.createEntry("posts", { data: { title: "A" }, publish: true });
+    await publishPage("/list", [node("links", { posts: { collection: "posts" } })]);
+    fake.reset();
+    await view("list");
+    await view("blog", "a");
+    await cms.sitemap({ baseUrl: "https://x.test" });
+    await cms.getGlobal("site");
+    expect(fake.options.length).toBeGreaterThan(4);
+    for (const o of fake.options) expect(o.revalidate, o.keyParts[2]).toBe(false);
   });
 
   it("a deleted collection is gone from cached schema reads", async () => {

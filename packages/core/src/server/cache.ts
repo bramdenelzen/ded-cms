@@ -25,8 +25,6 @@ export interface Reader {
 const options = {
   /** Changes when the code collection definitions change, so a deploy never reads an old cached schema. */
   generation: "0",
-  /** Seconds before cached data is refreshed even if nothing cleared it (`false`: never). */
-  maxAge: 3600 as number | false,
 };
 
 export function setCacheOptions(o: Partial<typeof options>) {
@@ -52,7 +50,8 @@ async function cached<T>(name: string, keyParts: unknown[], tagList: string[], f
   try {
     return await unstable_cache(read, ["ded-cms", options.generation, name, JSON.stringify(keyParts)], {
       tags: [tags.all(), ...tagList],
-      revalidate: options.maxAge,
+      // No time limit: data changes only when a write revalidates its tags.
+      revalidate: false,
     })();
   } catch (e) {
     if (e instanceof StaleRead) return fn();
