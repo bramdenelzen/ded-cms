@@ -7,3 +7,4 @@ uploads
 next-env.d.ts
 dist
 coverage
+.pnpm-store
