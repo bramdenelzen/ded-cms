@@ -80,6 +80,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "prepublishOnly": "node scripts/check-publish.mjs",
     "prepack": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
