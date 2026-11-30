@@ -4,6 +4,7 @@ import { COLLECTION_FIELD_TYPES, type CollectionField, type Entry } from "../sha
 import type { CodeCollectionDefinition, Node, PageContent } from "../shared/config";
 import { titleCase } from "../shared/fields";
 import { walk } from "../shared/tree";
+import { collectionChanged, entryChanged, flush } from "./tags";
 
 export interface Collection {
   id: string;
@@ -119,7 +120,10 @@ export async function createCollection(input: {
     if (e?.code === "23505") throw new HttpError(409, `A collection with slug "${input.slug}" already exists`);
     throw e;
   }
-  return getCollection(input.slug);
+  const created = await getCollection(input.slug);
+  // Pages may already query this slug (and got nothing while it didn't exist).
+  flush(collectionChanged(created));
+  return created;
 }
 
 export async function updateCollection(
@@ -139,7 +143,9 @@ export async function updateCollection(
     if (e?.code === "23505") throw new HttpError(409, "Another collection already uses this base path");
     throw e;
   }
-  return getCollection(slug);
+  const updated = await getCollection(slug);
+  flush(collectionChanged(updated, c.basePath));
+  return updated;
 }
 
 export async function deleteCollection(slug: string) {
@@ -152,6 +158,7 @@ export async function deleteCollection(slug: string) {
     throw new HttpError(409, `"${c.name}" is used on ${refs.length} page(s).`, { pages: refs });
   }
   await sql()`delete from cms_collections where id = ${c.id}`;
+  flush(collectionChanged(c));
 }
 
 /* ---------- Fields ---------- */
@@ -175,6 +182,8 @@ function validateField(f: CollectionField): CollectionField {
 
 async function saveFields(c: Collection, fields: CollectionField[]) {
   await sql()`update cms_collections set fields = ${sql().json(fields as any)}, updated_at = now() where id = ${c.id}`;
+  // Field maps, title fields and bindings read the schema when a page renders.
+  flush(collectionChanged(c));
 }
 
 export async function addField(slug: string, field: CollectionField): Promise<Collection> {
@@ -386,6 +395,7 @@ export async function createEntry(
       values (${c.id}, ${entrySlug}, ${sql().json(data as any)},
               ${input.publish ? sql().json(data as any) : null}, ${input.publish ? sql()`now()` : null})
       returning *`;
+    if (input.publish) flush(entryChanged(c, row.id));
     return rowToEntry(row);
   } catch (e: any) {
     if (e?.code === "23505") throw new HttpError(409, `Another entry already uses the slug "${entrySlug}"`);
@@ -401,6 +411,8 @@ export async function updateEntry(id: string, input: { slug?: string | null; dat
     const [row] = await sql()`
       update cms_entries set data = ${sql().json(data as any)}, slug = ${entrySlug}, updated_at = now()
       where id = ${id} returning *`;
+    // A draft save changes nothing live, but the slug is shared by draft and live (it is the entry's URL).
+    if (entrySlug !== entry.slug && entry.publishedData) flush(entryChanged(c, id));
     return rowToEntry(row);
   } catch (e: any) {
     if (e?.code === "23505") throw new HttpError(409, `Another entry already uses the slug "${entrySlug}"`);
@@ -414,19 +426,22 @@ export async function publishEntry(id: string): Promise<EntryRecord> {
   const [row] = await sql()`
     update cms_entries set published_data = data, published_at = coalesce(published_at, now()), updated_at = now()
     where id = ${id} returning *`;
+  flush(entryChanged(c, id));
   return rowToEntry(row);
 }
 
 export async function unpublishEntry(id: string): Promise<EntryRecord> {
-  await getEntry(id);
+  const { collection: c } = await getEntry(id);
   const [row] = await sql()`
     update cms_entries set published_data = null, published_at = null, updated_at = now() where id = ${id} returning *`;
+  flush(entryChanged(c, id));
   return rowToEntry(row);
 }
 
 export async function deleteEntry(id: string) {
-  await getEntry(id);
+  const { collection: c } = await getEntry(id);
   await sql()`delete from cms_entries where id = ${id}`;
+  flush(entryChanged(c, id));
 }
 
 /** Globals hold exactly one entry, created on first access. */

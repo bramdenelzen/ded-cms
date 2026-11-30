@@ -3,6 +3,7 @@ import { HttpError } from "./auth";
 import { LAYOUT_OUTLET, type Node, type PageContent } from "../shared/config";
 import { newId } from "../shared/tree";
 import { getCollection } from "./collections";
+import { flush, pageChanged } from "./tags";
 
 export interface PageRecord {
   id: string;
@@ -153,24 +154,38 @@ export async function updatePage(id: string, patch: { path?: string; title?: str
     if (e?.code === "23505") throw new HttpError(409, `A page already exists at ${path}`);
     throw e;
   }
-  return getPage(id);
+  const updated = await getPage(id);
+  // Draft saves change nothing live. The path is shared by draft and live, so a move does.
+  if (path !== page.path && page.published) await flushPage(updated, page.path);
+  return updated;
+}
+
+/** Clear every cached read that shows this page's live version. */
+async function flushPage(page: PageRecord, oldPath?: string | null) {
+  const collectionBasePath = page.templateForSlug ? (await getCollection(page.templateForSlug).catch(() => null))?.basePath : null;
+  flush(pageChanged(page, { oldPath, collectionBasePath }));
 }
 
 export async function publishPage(id: string): Promise<PageRecord> {
   await getPage(id);
   await sql()`update cms_pages set published = draft, published_at = now(), updated_at = now() where id = ${id}`;
-  return getPage(id);
+  const page = await getPage(id);
+  await flushPage(page);
+  return page;
 }
 
 export async function unpublishPage(id: string): Promise<PageRecord> {
   await getPage(id);
   await sql()`update cms_pages set published = null, published_at = null, updated_at = now() where id = ${id}`;
-  return getPage(id);
+  const page = await getPage(id);
+  await flushPage(page);
+  return page;
 }
 
 export async function deletePage(id: string) {
-  await getPage(id);
+  const page = await getPage(id);
   await sql()`delete from cms_pages where id = ${id}`;
+  if (page.published) await flushPage(page);
 }
 
 /** Discard draft changes and go back to the published version. */

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Metadata, MetadataRoute } from "next";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -12,6 +12,7 @@ import { ensureMigrated } from "./db";
 import { createHandler } from "./handler";
 import * as cols from "./collections";
 import * as pages from "./pages";
+import * as cached from "./cache";
 import { mergeResolved, resolveProps } from "./resolve";
 import { RenderNodes } from "../render";
 import { AdminRoot } from "../admin";
@@ -51,6 +52,8 @@ export async function siteOrigin(siteUrl?: string): Promise<string> {
 export function createCms(config: CmsConfig) {
   const components = new Map<string, ComponentMeta>(config.components.map((c) => [c.name, toComponentMeta(c)]));
   const g = globalThis as unknown as { __dedSynced?: Promise<void> };
+  // A deploy that changes code collections must not read schemas cached by the previous one.
+  cached.setCacheGeneration(hash(JSON.stringify(config.collections ?? [])));
 
   async function ready() {
     await ensureMigrated();
@@ -66,24 +69,30 @@ export function createCms(config: CmsConfig) {
   }
 
   /**
-   * Every read of marketer data happens per request: content changes without a deploy, and the
-   * production build has no database. `connection()` tells Next not to prerender, so app files
-   * don't need `export const dynamic = "force-dynamic"`.
+   * Pages render per request: content changes without a deploy, and the production build has no
+   * database. `connection()` tells Next not to prerender, so app files don't need
+   * `export const dynamic = "force-dynamic"`. The data reads behind it are cached (see `cache.ts`)
+   * and cleared on publish, so a cached page view runs no database queries.
    */
   async function live() {
     await connection();
     await ready();
   }
 
-  async function load(slug: string[] | undefined) {
+  /** Everything a published URL renders. Once per request: generateMetadata and Page both call it. */
+  const loadPath = cache(async (path: string) => {
     await live();
-    const path = slugToPath(slug);
     if (!/^\/[a-z0-9\-/]*$/.test(path)) return null;
-    const route = await pages.routePath(path);
+    const route = await cached.route(path);
     if (!route) return null;
-    const entry = route.kind === "entry" ? await cols.findEntryById(route.collectionSlug, route.entryId) : null;
-    const resolved = await resolveProps(route.content.nodes, components, { draft: false, entry });
+    const entry = route.kind === "entry" ? await cached.findEntryById(route.collectionSlug, route.entryId) : null;
+    if (route.kind === "entry" && !entry) return null;
+    const resolved = await resolveProps(route.content.nodes, components, { draft: false, entry, read: cached.liveReader });
     return { route, entry, nodes: mergeResolved(route.content.nodes, resolved) };
+  });
+
+  function load(slug: string[] | undefined) {
+    return loadPath(slugToPath(slug));
   }
 
   async function renderPage(slug: string[] | undefined) {
@@ -97,7 +106,7 @@ export function createCms(config: CmsConfig) {
     if (!data) return {};
     const seo = data.route.content.seo ?? {};
     const entry = data.entry;
-    const collection = data.route.kind === "entry" ? await cols.getCollection(data.route.collectionSlug).catch(() => null) : null;
+    const collection = data.route.kind === "entry" ? await cached.getCollection(data.route.collectionSlug) : null;
     // Template SEO texts may use {field} tokens, e.g. "Latest: {title}".
     const fill = (t: string | undefined) => (t && entry ? interpolate(t, entry, collection?.fields) : t);
     const title = fill(seo.title) || (entry ? entryTitle(entry.data, collection?.titleField) : "") || data.route.page.title;
@@ -127,10 +136,9 @@ export function createCms(config: CmsConfig) {
    */
   async function Layout({ children }: { children: ReactNode }) {
     await live();
-    const layout = await pages.getLayoutPage();
-    const nodes = layout?.published?.nodes;
+    const nodes = (await cached.layout())?.nodes;
     if (!nodes) return <>{children}</>;
-    const resolved = await resolveProps(nodes, components, { draft: false });
+    const resolved = await resolveProps(nodes, components, { draft: false, read: cached.liveReader });
     return <RenderNodes nodes={mergeResolved(nodes, resolved)} components={config.components} outlet={children} />;
   }
 
@@ -149,7 +157,7 @@ export function createCms(config: CmsConfig) {
     await live();
     // Next calls this with its own props, so only trust a string baseUrl.
     const base = typeof opts?.baseUrl === "string" ? opts.baseUrl.replace(/\/$/, "") : await siteOrigin(config.siteUrl);
-    const items = await cols.listPublicPaths();
+    const items = await cached.listPublicPaths();
     return items.map((i) => ({ url: base + (i.path === "/" ? "/" : i.path), lastModified: i.lastModified }));
   }
 
@@ -204,18 +212,13 @@ export function createCms(config: CmsConfig) {
 
     /** Query published entries from server code. Works for code collections too. */
     find(query: CollectionQueryValue): Promise<Entry[]> {
-      return live().then(() => cols.queryEntries(query, { includeCode: true }));
+      return live().then(() => cached.queryEntries(query, { includeCode: true }));
     },
 
     /** Read a global's published data (site settings, header, footer). */
     async getGlobal<T = Record<string, unknown>>(slug: string): Promise<T | null> {
       await live();
-      try {
-        const { entry } = await cols.getGlobalEntry(slug, { includeCode: true });
-        return (entry.publishedData as T) ?? null;
-      } catch {
-        return null;
-      }
+      return (await cached.getGlobal(slug)) as T | null;
     },
 
     /** Write an entry from server code, e.g. a contact form submission into a code collection. */
@@ -227,6 +230,13 @@ export function createCms(config: CmsConfig) {
 }
 
 export type Cms = ReturnType<typeof createCms>;
+
+/** A short, stable fingerprint of a string (FNV-1a). */
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
 
 function text(v: unknown): string {
   return typeof v === "string" ? v : "";

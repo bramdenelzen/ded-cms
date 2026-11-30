@@ -5,6 +5,7 @@ import { HttpError, SESSION_COOKIE, can, type Role, type User } from "./auth";
 import * as cols from "./collections";
 import * as pages from "./pages";
 import * as media from "./media";
+import { flush, tags } from "./tags";
 import * as inbox from "./inbox";
 import { ensureMigrated } from "./db";
 import { resolveProps } from "./resolve";
@@ -190,6 +191,17 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
       "editor",
       async ({ parts }) => {
         await pages.deletePage(parts[1]);
+        return { ok: true };
+      },
+    ],
+
+    /* site cache: clear everything, e.g. after restoring a database backup */
+    [
+      "POST",
+      "cache/clear",
+      "admin",
+      async () => {
+        flush([tags.all()]);
         return { ok: true };
       },
     ],

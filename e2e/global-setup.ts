@@ -42,5 +42,8 @@ export default async function globalSetup(config: FullConfig) {
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Pages", level: 1 })).toBeVisible();
   await page.context().storageState({ path: "./.auth/admin.json" });
+  // A server reused from an earlier run may still cache data from the wiped database.
+  const cleared = await page.request.post("/api/cms/cache/clear", { headers: { "x-ded-cms": "1" } });
+  expect(cleared.ok()).toBe(true);
   await browser.close();
 }

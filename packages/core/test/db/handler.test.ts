@@ -92,6 +92,7 @@ describe("routing and protection", () => {
     ["GET", "inbox", "viewer"],
     ["DELETE", "inbox/leads/x", "editor"],
     ["POST", "media", "editor"],
+    ["POST", "cache/clear", "admin"],
   ])("%s %s needs at least %s", async (method, p, role) => {
     const roles = ["viewer", "editor", "admin"] as const;
     for (const r of roles.slice(0, roles.indexOf(role as (typeof roles)[number]))) {

@@ -190,7 +190,7 @@ Entries are live only when the entry is published, has a slug, and the template 
 
 ### Sitemap
 
-`cms.sitemap` lists every published page and every live entry (pages and templates marked "hide from search engines" are left out). `app/sitemap.ts` is one line: `export default cms.sitemap`. URLs use `siteUrl` from the config, or the host of the request when it isn't set. Everything that reads marketer data runs per request (the core calls Next's `connection()`), because content changes without a deploy and the production build has no database. Do not use `generateStaticParams` for CMS routes for the same reason.
+`cms.sitemap` lists every published page and every live entry (pages and templates marked "hide from search engines" are left out). `app/sitemap.ts` is one line: `export default cms.sitemap`. URLs use `siteUrl` from the config, or the host of the request when it isn't set. Everything that reads marketer data renders per request (the core calls Next's `connection()`), because content changes without a deploy and the production build has no database. Do not use `generateStaticParams` for CMS routes for the same reason. The data reads behind it are cached by the core and cleared when marketers publish (see "Caching" in `docs/architecture.md`), so apps add no caching of their own. When server code writes marketer data, use the facade (`cms.createEntry`) or the core's functions, never SQL: they clear the cache. After restoring a database backup, an admin can call `POST /api/cms/cache/clear`.
 
 ## Site layout: header, footer and navigation
 
