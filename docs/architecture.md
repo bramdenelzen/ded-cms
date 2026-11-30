@@ -67,7 +67,7 @@ The iframe isolates the site's CSS from the admin's CSS. Drag and drop uses nati
 - Every mutating API call requires the `x-ded-cms: 1` header (CSRF: browsers can't send custom headers cross-site without CORS).
 - Session cookies are `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS.
 - Media is served with a sandboxing `Content-Security-Policy` so uploaded SVGs can't run scripts.
-- Rich text is Markdown rendered without raw HTML.
+- Rich text is Markdown rendered without raw HTML. The admin edits it in a formatted editor (TipTap with `@tiptap/markdown`) that reads and writes Markdown, so storage and rendering do not depend on the editor. Saving re-serializes the Markdown, which may normalize syntax (e.g. `*` bullets become `-`); the rendered result is the same.
 - Not yet done: login rate limiting, password reset by email, audit log.
 
 ## Known limits of v1
