@@ -342,7 +342,7 @@ The site and the admin use **separate root layouts** (route groups), so site CSS
 | `@bramdenelzen/ded-cms/render` | `RichText`, `RenderNodes` | Inside components |
 | `@bramdenelzen/ded-cms/server` | `createCms(config)` | The server facade, below |
 | `@bramdenelzen/ded-cms/server` | `siteOrigin(siteUrl?)` | The site's public origin: `siteUrl`, else the request host |
-| `@bramdenelzen/ded-cms/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme) |
+| `@bramdenelzen/ded-cms/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme, and keeps the session and sidebar mounted while marketers move between admin pages) |
 | `@bramdenelzen/ded-cms/preview` | `PreviewRoot` | Editor canvas; render it from a client page |
 | `@bramdenelzen/ded-cms/next-config` | `withDedCms(nextConfig)` | Adds `@bramdenelzen/ded-cms` to `transpilePackages` and hides the dev badge in previews |
 
@@ -353,7 +353,7 @@ What `createCms(config)` returns:
 | `handlers` | `{ GET, POST, PATCH, PUT, DELETE }` for the API route |
 | `Page`, `generateMetadata` | Default export and `generateMetadata` of the site catch-all |
 | `Layout` | Wraps `{children}` in the site's root layout: renders the published site layout |
-| `AdminPage` | Default export of the admin catch-all |
+| `AdminPage` | Default export of the admin catch-all; renders only the view for the URL (the shell lives in `AdminLayout`) |
 | `sitemap`, `robots` | Default exports of `app/sitemap.ts` and `app/robots.ts` |
 | `renderPage(slug)`, `metadata(slug)` | Lower-level versions of `Page` / `generateMetadata`, for a custom catch-all. `renderPage` returns `null` when nothing lives at the path. |
 | `getGlobal(slug)`, `find(query)`, `createEntry(collection, data)` | Reading marketer data and writing to code collections from server code |

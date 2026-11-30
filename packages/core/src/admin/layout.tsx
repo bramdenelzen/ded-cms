@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import type { CmsConfig } from "../shared/config";
+import { toAdminMeta, type CmsConfig } from "../shared/config";
 import { themeStyle } from "../shared/theme";
+import { AdminProvider } from "./index";
 import "./admin.css";
 
 /**
  * Root layout for the admin panel, in its own route group so admin CSS and site CSS never mix.
+ * It also holds the session, sidebar and collection list, so they stay mounted while the
+ * marketer moves between admin pages (Next.js re-renders only the page below it).
  *
  * ```tsx
  * // app/(cms)/layout.tsx
@@ -25,7 +28,9 @@ export function AdminLayout({ config, children }: { config: CmsConfig; children:
       data-theme={config.admin?.theme?.mode === "dark" ? "dark" : undefined}
       style={themeStyle(config.admin?.theme)}
     >
-      <body className="ded">{children}</body>
+      <body className="ded">
+        <AdminProvider meta={toAdminMeta(config)}>{children}</AdminProvider>
+      </body>
     </html>
   );
 }

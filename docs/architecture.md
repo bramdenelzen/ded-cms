@@ -48,6 +48,7 @@ Draft and published versions are separate columns, so editing never touches the 
 - **Entry pages**: a collection with a base path (`/blog`) and a published template page serves each published entry at `<basePath>/<slug>`. A normal page at the same path wins. `cms.sitemap()` lists pages and live entries; it is read per request because builds have no database.
 - **Site layout**: one row in `cms_pages` with `is_layout` holds the header and footer around every page. Its tree contains exactly one built-in `$content` node at the root, where `cms.Layout` renders the page (and where the editor canvas shows a placeholder). The server rejects a layout without it, and a normal page with it.
 - **Per-request reads**: every facade method that reads marketer data calls Next's `connection()` first, so routes using it are rendered on demand without `export const dynamic` in the app.
+- **Admin**: `AdminLayout` holds the session, sidebar and collection list in a client provider, and `cms.AdminPage` renders only the view for the URL. Next.js renders a fresh page for every new `[[...path]]` but keeps layouts mounted, so the shell never reloads on navigation.
 - **Gallery thumbnails**: `/cms-preview?component=<name>&example=0` renders one example, scaled down.
 
 The iframe isolates the site's CSS from the admin's CSS. Drag and drop uses native HTML5 drag events, which cross from the admin document into the same-origin iframe.

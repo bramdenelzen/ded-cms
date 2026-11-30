@@ -1181,6 +1181,9 @@ body.ded {
   padding: var(--cms-space-12);
   text-align: center;
   color: var(--cms-color-text-muted);
+  /* Most admin requests finish within a few frames. Showing "Loading…" for those only flashes,
+     so it fades in after a short wait and only appears for slow loads. */
+  animation: fade 150ms ease-out 300ms both;
 }
 .kbd {
   font-family: var(--cms-font-mono);

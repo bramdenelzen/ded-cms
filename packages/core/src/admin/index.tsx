@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Settings, Users as UsersIcon } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
@@ -15,12 +15,21 @@ import { MediaLibrary } from "./views/media";
 import { UsersView, AccountView } from "./views/users";
 import { InboxView } from "./views/inbox";
 
-/** The whole admin panel. Mount it from `app/(cms)/admin/[[...path]]/page.tsx`. */
-export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
+/** Set by `AdminProvider`, so `AdminRoot` knows the layout already holds the shell. */
+const InProvider = createContext(false);
+
+/**
+ * Everything that has to survive navigation inside the admin: the session, the collection and
+ * inbox lists, toasts and the sidebar. `AdminLayout` renders it, because Next.js keeps layouts
+ * mounted across navigations but renders a fresh page for every new `[[...path]]`. Keeping this
+ * in the page made each sidebar click drop back to a full-screen "Loading…".
+ */
+export function AdminProvider({ meta, children }: { meta: AdminMeta; children: ReactNode }) {
   const [state, setState] = useState<{ user: User | null; needsSetup: boolean } | null>(null);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [inboxes, setInboxes] = useState<Inbox[]>([]);
   const { toast, view: toasts } = useToasts();
+  const pathname = usePathname();
 
   useEffect(() => {
     api
@@ -46,8 +55,24 @@ export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
     return () => clearInterval(t);
   }, [state?.user, refreshInboxes]);
 
+  const user = state?.user ?? null;
+  const ctx = useMemo<AdminCtx | null>(
+    () =>
+      user && {
+        meta,
+        user,
+        setUser: (user) => setState({ user, needsSetup: false }),
+        collections,
+        refreshCollections,
+        inboxes,
+        refreshInboxes,
+        toast,
+      },
+    [meta, user, collections, refreshCollections, inboxes, refreshInboxes, toast],
+  );
+
   if (!state) return <Loading />;
-  if (!state.user) {
+  if (!ctx) {
     return (
       <>
         <AuthScreen meta={meta} setup={state.needsSetup} onDone={(user) => setState({ user, needsSetup: false })} />
@@ -56,39 +81,48 @@ export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
     );
   }
 
-  const ctx: AdminCtx = {
-    meta,
-    user: state.user,
-    setUser: (user) => setState({ user, needsSetup: false }),
-    collections,
-    refreshCollections,
-    inboxes,
-    refreshInboxes,
-    toast,
-  };
-
-  const [section, a, b] = path;
-  let content: ReactNode;
-  let fullscreen = false;
-  if (section === "pages" && a) {
-    content = <PageEditor id={a} />;
-    fullscreen = true;
-  } else if (section === "collections" && a && b === "schema") content = <SchemaEditor slug={a} />;
-  else if (section === "collections" && a && b) content = <EntryEdit slug={a} id={b === "new" ? null : b} />;
-  else if (section === "collections" && a) content = <CollectionView slug={a} />;
-  else if (section === "collections") content = <CollectionsList />;
-  else if (section === "inbox" && a) content = <InboxView slug={a} />;
-  else if (section === "media") content = <MediaLibrary />;
-  else if (section === "users") content = <UsersView />;
-  else if (section === "account") content = <AccountView />;
-  else content = <PagesList />;
-
   return (
-    <Ctx.Provider value={ctx}>
-      {fullscreen ? content : <Shell>{content}</Shell>}
-      {toasts}
-    </Ctx.Provider>
+    <InProvider.Provider value={true}>
+      <Ctx.Provider value={ctx}>
+        {isFullscreen(pathToSegments(pathname)) ? children : <Shell>{children}</Shell>}
+        {toasts}
+      </Ctx.Provider>
+    </InProvider.Provider>
   );
+}
+
+/**
+ * The view for one admin URL. Mount it from `app/(cms)/admin/[[...path]]/page.tsx` (`cms.AdminPage`).
+ * Inside `AdminLayout` it renders only the view; without it, it brings its own `AdminProvider`.
+ */
+export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
+  const inProvider = useContext(InProvider);
+  const view = <AdminView path={path} />;
+  return inProvider ? view : <AdminProvider meta={meta}>{view}</AdminProvider>;
+}
+
+/** Admin URL segments after `/admin`. */
+function pathToSegments(pathname: string): string[] {
+  return pathname.slice(BASE.length).split("/").filter(Boolean).map(decodeURIComponent);
+}
+
+/** The page editor takes the whole window; every other view sits in the shell. */
+function isFullscreen([section, a]: string[]): boolean {
+  return section === "pages" && !!a;
+}
+
+function AdminView({ path }: { path: string[] }) {
+  const [section, a, b] = path;
+  if (section === "pages" && a) return <PageEditor id={a} />;
+  if (section === "collections" && a && b === "schema") return <SchemaEditor slug={a} />;
+  if (section === "collections" && a && b) return <EntryEdit slug={a} id={b === "new" ? null : b} />;
+  if (section === "collections" && a) return <CollectionView slug={a} />;
+  if (section === "collections") return <CollectionsList />;
+  if (section === "inbox" && a) return <InboxView slug={a} />;
+  if (section === "media") return <MediaLibrary />;
+  if (section === "users") return <UsersView />;
+  if (section === "account") return <AccountView />;
+  return <PagesList />;
 }
 
 function Shell({ children }: { children: ReactNode }) {
