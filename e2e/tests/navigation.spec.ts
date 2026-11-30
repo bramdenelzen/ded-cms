@@ -68,6 +68,8 @@ test("switching views never shows a half-loaded view", async ({ page, api }) => 
   });
   await sidebar.getByRole("link", { name: "Pages" }).click();
   await expect(page.locator("main a.row-link").first()).toBeVisible();
+  // The DOM can update between two animation frames: let the recorder see the new view before stopping it.
+  await page.waitForFunction(() => (window as unknown as { __frames: { h1: string }[] }).__frames.at(-1)?.h1 === "Pages");
   const frames = await page.evaluate(() => {
     const w = window as unknown as { __frames: { h1: string; loading: boolean; rows: number }[]; __stop: boolean };
     w.__stop = true;
