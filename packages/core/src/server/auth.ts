@@ -73,7 +73,10 @@ export async function listUsers(): Promise<User[]> {
   return sql()<User[]>`select id, email, name, role from cms_users order by created_at`;
 }
 
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
 export async function updateUser(id: string, patch: { name?: string; role?: Role; password?: string }): Promise<User> {
+  if (!UUID_RE.test(id)) throw new HttpError(404, "User not found");
   const db = sql();
   if (patch.role && patch.role !== "admin") await assertNotLastAdmin(id);
   if (patch.password !== undefined) {
@@ -90,6 +93,7 @@ export async function updateUser(id: string, patch: { name?: string; role?: Role
 }
 
 export async function deleteUser(id: string) {
+  if (!UUID_RE.test(id)) throw new HttpError(404, "User not found");
   await assertNotLastAdmin(id);
   await sql()`delete from cms_users where id = ${id}`;
 }

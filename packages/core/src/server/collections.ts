@@ -364,6 +364,7 @@ export async function listEntries(
 }
 
 export async function getEntry(id: string): Promise<{ collection: Collection; entry: EntryRecord }> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, "Entry not found");
   const [row] = await sql()`select * from cms_entries where id = ${id}`;
   if (!row) throw new HttpError(404, "Entry not found");
   const [c] = await sql()`select slug, source from cms_collections where id = ${row.collection_id}`;
