@@ -111,4 +111,4 @@ npm login                  # once
 pnpm publish --access public
 ```
 
-Use `pnpm publish`, not `npm publish`: pnpm swaps `exports` for the `publishConfig.exports` that point at `dist/`. Run `pnpm pack` first to inspect the tarball without publishing.
+Use `pnpm publish`, not `npm publish`: pnpm swaps `exports` for the `publishConfig.exports` that point at `dist/`. A `prepublishOnly` check stops `npm publish` with a message, because npm would upload exports that point at `src/` (that is what broke 0.4.0 and 0.4.1). Run `pnpm pack` first to inspect the tarball without publishing.
