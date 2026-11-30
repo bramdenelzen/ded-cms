@@ -13,6 +13,7 @@ export function createFakeNextCache() {
   const store = new Map<string, Entry>();
   const expiredAt = new Map<string, number>();
   const misses: string[] = [];
+  const missKeys: string[][] = [];
   const revalidated: string[] = [];
   let clock = 0;
   // Like Next.js, nesting is per call chain: concurrent reads are not nested in each other.
@@ -31,6 +32,7 @@ export function createFakeNextCache() {
       const hit = store.get(key);
       if (hit && !hit.tags.some((t) => (expiredAt.get(t) ?? -1) >= hit.at)) return JSON.parse(hit.body);
       misses.push(keyParts[2]);
+      missKeys.push(keyParts);
       // Like Next.js, a result that throws is not stored.
       const value = await inside.run(true, fn);
       store.set(key, { body: JSON.stringify(value), tags, at: ++clock });
@@ -47,6 +49,8 @@ export function createFakeNextCache() {
   return {
     module: { unstable_cache, revalidateTag },
     misses,
+    /** The full key of each miss. */
+    missKeys,
     revalidated,
     /** The options of every unstable_cache call. */
     options,
@@ -55,6 +59,7 @@ export function createFakeNextCache() {
     /** Forget what was recorded (not what is cached). */
     reset() {
       misses.length = 0;
+      missKeys.length = 0;
       revalidated.length = 0;
       options.length = 0;
     },

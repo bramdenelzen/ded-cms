@@ -68,6 +68,7 @@ The cache is a graph, not one entry per page. Each piece of data is its own entr
 | Collection schema (field maps, title field) | `schema:<slug>` |
 | Globals, `cms.find` | `collection:<slug>`, `schema:<slug>` |
 | Sitemap | `sitemap` |
+| A media item (file URL, size, alt text) | `media:<id>` |
 
 Every entry also carries `all`, which `POST /api/cms/cache/clear` (admins) flushes, e.g. after restoring a database backup. All tags are prefixed `ded-cms:`.
 
@@ -82,9 +83,14 @@ Writes flush what they changed, in `collections.ts`, `pages.ts` and `inbox.ts`, 
 | Publish or unpublish a template | `schema`, `collection`, `base` of its collection |
 | Create, update or delete a collection, or change its fields | `schema`, `collection`, old and new `base` |
 | Delete a form submission | `entry:<id>`, `collection:<slug>` |
-| Draft saves, revert, media, users, inbox read state | nothing |
+| Edit a media item's alt text, replace its file, or delete it | `media:<id>` |
+| Draft saves, revert, uploading a new file, users, inbox read state | nothing |
 
 Because a component's data is cached apart from the page it sits on, a nested change needs no walk up the tree: publishing an entry clears the queries and picks that read it (on any page, in the layout, inside any slot), and the page and layout trees around them stay cached. Only reads that embed the changed data are cleared, such as an entry page's route when the entry appears or disappears.
+
+Images work the same way. A page or entry stores a copy of the image it uses (`{ id, url, alt, width, height }`), but the site and the editor preview show it live from the media library (`server/images.ts`): each image reads its media item through its own cached read, tagged `media:<id>`. So an alt text edit, a replaced file or a deleted file shows on every page, list, entry page, global and search image that uses it, and clears only that one media item. A deleted item shows as no image. Alt text can be set per placement (`customAlt: true`), because good alt text depends on context; without it the library's alt text is used. Images saved before `customAlt` existed keep their own alt text only while the library has none.
+
+A replaced file gets a new URL (`/api/cms/media/file/<id>/v2-<name>`): files are served with a one-year `immutable` header and Next.js image optimization caches resized copies per URL, so reusing the URL would keep showing the old file. The version is in the path, not a query string, because Next 16 rejects local image URLs with query strings unless `images.localPatterns` allows them.
 
 Rules that keep this correct:
 
@@ -97,7 +103,7 @@ Rules that keep this correct:
 - Next.js ignores tags over 256 characters (with only a warning), so a tag that would be longer (a deep path) is cut to 180 characters plus a hash of the whole tag.
 - Entries have no time limit (`revalidate: false`): they change only when a write revalidates their tags. Data written outside the core (SQL by hand, a restored backup) stays cached until an admin calls `POST /api/cms/cache/clear`.
 
-Tests: `test/db/cache.test.tsx` and `test/db/cache-edges.test.tsx` cover each write and its edge cases. `cache-edges` also lists every write route in `handler.ts` as clearing or not, so a new route fails the suite until someone decides. Removing any `flush` call makes at least one test fail.
+Tests: `test/db/cache.test.tsx`, `test/db/cache-edges.test.tsx` and `test/db/media-cache.test.tsx` cover each write and its edge cases; `e2e/tests/cache.spec.ts` and `e2e/tests/images.spec.ts` check them in a production build. `cache-edges` also lists every write route in `handler.ts` as clearing or not, so a new route fails the suite until someone decides. Removing any `flush` call makes at least one test fail.
 
 Limits: the default Next.js cache lives on each server's disk, and `revalidateTag` only clears it on the instance that ran the write. Running more than one instance needs a shared `cacheHandler` (for example Redis). The in-flight write check above only sees writes in its own process, so with several instances a read racing a publish on another instance can stay old until the next write to the same data or a cache clear. Rendering still happens per request; only the database work is cached.
 

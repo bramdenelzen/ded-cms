@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { FileIcon, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { FileIcon, RefreshCw, Trash2 } from "lucide-react";
 import { api, type MediaRecord } from "../api";
-import { UploadZone } from "../fields";
+import { UploadZone, uploadFile } from "../fields";
 import { Button, FormField, Loading, PageHeader, useAdmin, useLoad } from "../ui";
 
 export function MediaLibrary() {
@@ -11,6 +11,7 @@ export function MediaLibrary() {
   const { data, reload, setData } = useLoad("media", () => api.get<MediaRecord[]>("media"));
   const [selected, setSelected] = useState<MediaRecord | null>(null);
   const [alt, setAlt] = useState("");
+  const replaceInput = useRef<HTMLInputElement>(null);
   const canEdit = user.role !== "viewer";
   const pick = (m: MediaRecord) => {
     setSelected(m);
@@ -65,6 +66,28 @@ export function MediaLibrary() {
                   <a className="btn" href={selected.url} target="_blank" rel="noreferrer">
                     Open file
                   </a>
+                  <Button title="Every page and entry that uses this file shows the new one" onClick={() => replaceInput.current?.click()}>
+                    <RefreshCw /> Replace file
+                  </Button>
+                  <input
+                    ref={replaceInput}
+                    type="file"
+                    hidden
+                    aria-label="Replace file"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      try {
+                        const m = await uploadFile(file, selected.id);
+                        setSelected(m);
+                        setData(data.map((x) => (x.id === m.id ? m : x)));
+                        toast("File replaced");
+                      } catch (err: any) {
+                        toast(err.message, { error: true });
+                      }
+                    }}
+                  />
                   <Button
                     variant="danger"
                     onClick={async () => {

@@ -9,6 +9,7 @@ import { flush, tags } from "./tags";
 import * as inbox from "./inbox";
 import { ensureMigrated } from "./db";
 import { resolveProps } from "./resolve";
+import { directReader } from "./cache";
 
 type Ctx = { req: Request; user: User | null; parts: string[]; url: URL };
 type Handler = (ctx: Ctx) => Promise<Response | unknown>;
@@ -213,7 +214,7 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
       "viewer",
       async ({ req }) => {
         const b = await body<{ nodes: PageContent["nodes"]; entry?: { collection: string; id: string } }>(req);
-        const entry = b.entry ? await cols.findEntryById(b.entry.collection, b.entry.id, { draft: true }) : null;
+        const entry = b.entry ? await directReader(true).findEntryById(b.entry.collection, b.entry.id) : null;
         return resolveProps(b.nodes ?? [], components, { draft: true, entry });
       },
     ],
@@ -253,6 +254,20 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
       },
     ],
     ["PATCH", "media/:id", "editor", async ({ req, parts }) => media.updateMedia(parts[1], await body(req))],
+    [
+      "POST",
+      "media/:id/file",
+      "editor",
+      async ({ req, parts }) => {
+        const form = await req.formData();
+        const file = form.get("file");
+        if (!(file instanceof File)) throw new HttpError(400, "No file uploaded");
+        return media.replaceMediaFile(parts[1], file, {
+          width: Number(form.get("width")) || undefined,
+          height: Number(form.get("height")) || undefined,
+        });
+      },
+    ],
     [
       "DELETE",
       "media/:id",

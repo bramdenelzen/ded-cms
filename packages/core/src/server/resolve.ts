@@ -2,6 +2,7 @@ import type { ComponentMeta, Node } from "../shared/config";
 import type { CollectionQueryValue, Entry, EntryMap, EntryMapValueChoice, EntryRefValue, Field, FieldMap } from "../shared/fields";
 import { entryMapEmpty, entryMapFieldKey, entryText, hasTokens, interpolate, safeHref, type CollectionField, type LinkValue } from "../shared/fields";
 import { directReader, type Reader } from "./cache";
+import { liveImage } from "./images";
 import { walk } from "../shared/tree";
 
 export interface ResolveContext {
@@ -28,6 +29,8 @@ function isBind(v: unknown): v is { $bind: string } {
 function needsResolve(field: Field, value: unknown, ctx: ResolveContext): boolean {
   if (isBind(value)) return true;
   if (field.type === "collectionQuery" || field.type === "entry") return true;
+  // Images are read live from the media library (current file and alt text).
+  if (field.type === "image" && value != null) return true;
   if (ctx.entry && TEXT_TYPES.has(field.type) && hasTokens(value)) return true;
   if (field.type === "link" && value && typeof value === "object") {
     const l = value as Record<string, unknown>;
@@ -68,9 +71,14 @@ function boundValue(field: Field, key: string, ctx: ResolveContext): unknown {
 }
 
 async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): Promise<unknown> {
-  if (isBind(value)) return boundValue(field, value.$bind, ctx);
+  if (isBind(value)) {
+    const bound = boundValue(field, value.$bind, ctx);
+    return field.type === "image" ? liveImage(bound, (id) => reader(ctx).getMedia(id)) : bound;
+  }
   if (TEXT_TYPES.has(field.type) && typeof value === "string") return interpolate(value, ctx.entry, ctx.fields);
   switch (field.type) {
+    case "image":
+      return liveImage(value, (id) => reader(ctx).getMedia(id));
     case "link": {
       if (!value || typeof value !== "object") return value;
       const l = value as LinkValue & Record<string, unknown>;

@@ -379,9 +379,10 @@ const ROUTES: Record<string, "clears" | "never" | "when live"> = {
   "POST inbox/:slug/:id/read": "never",
   "POST inbox/:slug/:id/unread": "never",
   "DELETE inbox/:slug/:id": "clears",
-  "POST media": "never", // pages keep a copy of the image they use
-  "PATCH media/:id": "never",
-  "DELETE media/:id": "never",
+  "POST media": "never", // a new file isn't on any page yet
+  "PATCH media/:id": "clears", // images are shown live from the library
+  "POST media/:id/file": "clears",
+  "DELETE media/:id": "clears",
 };
 
 describe("write routes", () => {

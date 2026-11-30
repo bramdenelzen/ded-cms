@@ -1,6 +1,8 @@
 import { unstable_cache } from "next/cache";
 import type { CollectionQueryValue, Entry } from "../shared/fields";
 import * as cols from "./collections";
+import { liveEntries, liveEntryData } from "./images";
+import * as media from "./media";
 import * as pages from "./pages";
 import { flushCount, routeTags, tags } from "./tags";
 
@@ -20,6 +22,8 @@ export interface Reader {
   queryEntries(q: CollectionQueryValue): Promise<Entry[]>;
   findEntryById(collection: string, id: string): Promise<Entry | null>;
   getCollection(slug: string): Promise<cols.Collection | null>;
+  /** A media item, or null when it was deleted. Images read it to show the current file and alt text. */
+  getMedia(id: string): Promise<media.MediaRecord | null>;
 }
 
 const options = {
@@ -79,22 +83,29 @@ export function getCollection(slug: string, opts: { includeCode?: boolean } = {}
   );
 }
 
-export function queryEntries(q: CollectionQueryValue, opts: { includeCode?: boolean } = {}): Promise<Entry[]> {
+/**
+ * Entries come out of the cache with their images read live (see `images.ts`). That happens after
+ * the cached read, so a media edit clears only the media item, not every query that shows it.
+ */
+export async function queryEntries(q: CollectionQueryValue, opts: { includeCode?: boolean } = {}): Promise<Entry[]> {
   const slug = q?.collection ?? "";
-  return cached("query", [q, !!opts.includeCode], [tags.collection(slug), tags.schema(slug)], () =>
+  const entries = await cached("query", [q, !!opts.includeCode], [tags.collection(slug), tags.schema(slug)], () =>
     cols.queryEntries(q, { includeCode: opts.includeCode }),
   );
+  return entries.length ? liveEntries(entries, (await getCollection(slug, { includeCode: true }))?.fields, getMedia) : entries;
 }
 
-export function findEntryById(collection: string, id: string): Promise<Entry | null> {
-  return cached("entry", [collection, id], [tags.entry(id), tags.collection(collection), tags.schema(collection)], () =>
+export async function findEntryById(collection: string, id: string): Promise<Entry | null> {
+  const entry = await cached("entry", [collection, id], [tags.entry(id), tags.collection(collection), tags.schema(collection)], () =>
     cols.findEntryById(collection, id),
   );
+  if (!entry) return null;
+  return { ...entry, data: await liveEntryData(entry.data, (await getCollection(collection))?.fields, getMedia) };
 }
 
 /** A global's published data (code globals included). */
-export function getGlobal(slug: string): Promise<Record<string, unknown> | null> {
-  return cached("global", [slug], [tags.collection(slug), tags.schema(slug)], async () => {
+export async function getGlobal(slug: string): Promise<Record<string, unknown> | null> {
+  const data = await cached("global", [slug], [tags.collection(slug), tags.schema(slug)], async () => {
     try {
       const { entry } = await cols.getGlobalEntry(slug, { includeCode: true });
       return entry.publishedData ?? null;
@@ -102,6 +113,12 @@ export function getGlobal(slug: string): Promise<Record<string, unknown> | null>
       return null;
     }
   });
+  return data && liveEntryData(data, (await getCollection(slug, { includeCode: true }))?.fields, getMedia);
+}
+
+/** A media item, or null once it is deleted. Cleared when it is edited, replaced or deleted. */
+export function getMedia(id: string): Promise<media.MediaRecord | null> {
+  return cached("media", [id], [tags.media(id)], () => media.getMedia(id).catch(() => null));
 }
 
 export function listPublicPaths() {
@@ -112,10 +129,23 @@ export const liveReader: Reader = {
   queryEntries: (q) => queryEntries(q),
   findEntryById,
   getCollection: (slug) => getCollection(slug),
+  getMedia,
 };
 
-export const directReader = (draft: boolean): Reader => ({
-  queryEntries: (q) => cols.queryEntries(q, { draft }),
-  findEntryById: (c, id) => cols.findEntryById(c, id, { draft }),
-  getCollection: (slug) => cols.getCollection(slug).catch(() => null),
-});
+/** Uncached reads for drafts and the editor preview. Images are read live here too. */
+export const directReader = (draft: boolean): Reader => {
+  const getMedia = (id: string) => media.getMedia(id).catch(() => null);
+  const fieldsOf = async (slug: string) => (await cols.getCollection(slug, { includeCode: true }).catch(() => null))?.fields;
+  return {
+    queryEntries: async (q) => {
+      const entries = await cols.queryEntries(q, { draft });
+      return entries.length ? liveEntries(entries, await fieldsOf(q.collection), getMedia) : entries;
+    },
+    findEntryById: async (c, id) => {
+      const entry = await cols.findEntryById(c, id, { draft });
+      return entry && { ...entry, data: await liveEntryData(entry.data, await fieldsOf(c), getMedia) };
+    },
+    getCollection: (slug) => cols.getCollection(slug).catch(() => null),
+    getMedia,
+  };
+};

@@ -12,6 +12,7 @@ import { ensureMigrated } from "./db";
 import { createHandler } from "./handler";
 import * as cols from "./collections";
 import * as pages from "./pages";
+import { liveImage } from "./images";
 import * as cached from "./cache";
 import { fingerprint } from "./tags";
 import { mergeResolved, resolveProps } from "./resolve";
@@ -115,7 +116,9 @@ export function createCms(config: CmsConfig) {
     const title = fill(seo.title) || (entry ? entryTitle(entry.data, collection?.titleField) : "") || data.route.page.title;
     const description = fill(seo.description) || (entry ? text(entry.data.seoDescription ?? entry.data.excerpt ?? entry.data.description) : "");
     // A template's search image is shared by all entries, so prefer the entry's own image (e.g. its cover).
-    const imageUrl = (entry && collection ? entryImage(entry.data, collection) : null) ?? seo.image?.url ?? null;
+    // The page's own search image is read live too: a replaced or deleted file must not linger in previews.
+    const seoImage = seo.image ? await liveImage(seo.image, cached.getMedia) : null;
+    const imageUrl = (entry && collection ? entryImage(entry.data, collection) : null) ?? seoImage?.url ?? null;
     const absolute = (url: string) => (config.siteUrl ? new URL(url, config.siteUrl).toString() : url);
     const path = slugToPath(slug);
     return {

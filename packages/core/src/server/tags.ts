@@ -15,6 +15,7 @@ import { revalidateTag } from "next/cache";
  * | `entry:<id>`          | Entry picks and the entry of an entry page                         |
  * | `schema:<slug>`       | Collection schemas, and every read that embeds them (entry URLs, maps) |
  * | `sitemap`             | The sitemap's list of public paths                                 |
+ * | `media:<id>`          | A media item (URL, size, alt) that images on pages and entries show |
  * | `all`                 | Everything (one flush clears the whole site)                       |
  */
 export const TAG_PREFIX = "ded-cms:";
@@ -52,6 +53,7 @@ export const tags = {
   entry: (id: string) => tag("entry", id),
   schema: (slug: string) => tag("schema", slug),
   sitemap: () => tag("sitemap"),
+  media: (id: string) => tag("media", id),
 };
 
 /** Counts flushes in this process, so a cached read can tell that a write landed while it was reading. */
@@ -143,4 +145,9 @@ export function collectionChanged(c: CollectionLike, oldBasePath?: string | null
     tags.collection(c.slug),
     ...[c.basePath, oldBasePath].flatMap((b) => (b ? [tags.base(b), tags.sitemap()] : [])),
   ];
+}
+
+/** A media item's file, size or alt text changed, or it is gone. Every image that shows it reads it live. */
+export function mediaChanged(id: string) {
+  return [tags.media(id)];
 }

@@ -274,20 +274,4 @@ describe("cache graph", () => {
     await cols.unpublishEntry(a.id);
     expect(await view("about")).toContain("<section><section><strong>none</strong></section></section>");
   });
-
-  it("images are stored on the page as they were picked: editing the media item's alt text doesn't change live pages", async () => {
-    // Current behaviour, with or without the cache: a page keeps a copy of the image's url and alt.
-    process.env.MEDIA_DIR = await mkdtemp(path.join(tmpdir(), "ded-cache-media-"));
-    const m = await media.uploadMedia(new File([new Uint8Array(8)], "photo.png", { type: "image/png" }), { alt: "Old alt" });
-    const image = { id: m.id, url: m.url, alt: m.alt, width: null, height: null };
-    const p = await pages.createPage({ path: "/hero", title: "Hero", draft: content([node("hero", { title: "Hi", image })]) });
-    await pages.publishPage(p.id);
-    expect(await view("hero")).toContain(`<header><img src="${m.url}" alt="Old alt"/>Hi</header>`);
-    await media.updateMedia(m.id, { alt: "New alt" });
-    expect(fake.revalidated).not.toContain(expect.stringContaining(m.id));
-    fake.clear();
-    // Even with an empty cache the page shows the alt text it was published with.
-    expect(await view("hero")).toContain('alt="Old alt"');
-    delete process.env.MEDIA_DIR;
-  });
 });

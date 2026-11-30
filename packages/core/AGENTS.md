@@ -105,6 +105,8 @@ TypeScript checks that the component's props match the fields: if `tone` offered
 | `f.date()` | `string` (`YYYY-MM-DD`) or `""` | date picker | |
 | `f.select({ options })` | union of option values | dropdown | Use `default`. |
 | `f.image()` | `ImageValue \| null` | media library picker | `{ id, url, alt, width, height }` |
+
+Images always arrive live from the media library: the current file URL, size and alt text, or `null` when the file was deleted. That holds for image props, images in lists, entry image fields (`entry.data`, mapped `entry.fields`, bindings) and `cms.find` / `cms.getGlobal`. Render `image.url` and `image.alt` as given; always handle `null`. A replaced file has a new URL, so it is safe with `next/image`.
 | `f.link()` | `LinkValue \| null` | label + URL + new tab | `{ href, label, newTab? }` |
 | `f.list({ fields })` | `Array<{...}>` | repeatable rows | `itemLabel` names the field used as row title |
 | `f.menu({ depth })` | `MenuItem[]` | nested menu tree | Navigation with dropdowns. `depth` levels, default 3. See "Site layout". |

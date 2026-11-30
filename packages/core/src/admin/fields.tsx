@@ -702,7 +702,20 @@ function ImageInput({ value, onChange }: { value: ImageValue | null; onChange: (
             </Button>
           )}
         </div>
-        {value && <input className="input" aria-label="Alt text" placeholder="Alt text (describe the image)" value={value.alt} onChange={(e) => onChange({ ...value, alt: e.target.value })} />}
+        {value && (
+          <input
+            className="input"
+            aria-label="Alt text"
+            // Empty means: use the media library's alt text, so editing it there updates this image too.
+            placeholder={!value.customAlt && value.alt ? value.alt : "Alt text from the media library"}
+            title="Leave empty to use the alt text from the media library"
+            value={value.customAlt ? value.alt : ""}
+            onChange={(e) => {
+              const { customAlt: _, ...rest } = value;
+              onChange(e.target.value ? { ...rest, alt: e.target.value, customAlt: true } : { ...rest, alt: "" });
+            }}
+          />
+        )}
       </div>
       {open && (
         <MediaPicker
@@ -717,7 +730,8 @@ function ImageInput({ value, onChange }: { value: ImageValue | null; onChange: (
   );
 }
 
-export async function uploadFile(file: File): Promise<MediaRecord> {
+/** Upload a new file, or replace the file of an existing media item (`replaceId`). */
+export async function uploadFile(file: File, replaceId?: string): Promise<MediaRecord> {
   const form = new FormData();
   form.set("file", file);
   if (file.type.startsWith("image/")) {
@@ -732,7 +746,7 @@ export async function uploadFile(file: File): Promise<MediaRecord> {
       form.set("height", String(dims.h));
     }
   }
-  return api.post<MediaRecord>("media", form);
+  return api.post<MediaRecord>(replaceId ? `media/${replaceId}/file` : "media", form);
 }
 
 export function UploadZone({ onUploaded }: { onUploaded: (m: MediaRecord) => void }) {
