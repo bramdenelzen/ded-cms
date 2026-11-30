@@ -9,7 +9,11 @@ vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_
 
 import { createCms } from "../../src/server";
 import * as cols from "../../src/server/collections";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import * as inbox from "../../src/server/inbox";
+import * as media from "../../src/server/media";
 import * as pages from "../../src/server/pages";
 import { defineCollection, defineComponent, LAYOUT_OUTLET } from "../../src/shared/config";
 import { f } from "../../src/shared/fields";
@@ -26,6 +30,11 @@ const featured = defineComponent({
   fields: { post: f.entry({ map: { title: { kind: "text", default: "title" } } }) },
   render: ({ post }) => <strong>{post ? post.fields.title : "none"}</strong>,
 });
+const hero = defineComponent({
+  name: "hero",
+  fields: { title: f.text(), image: f.image() },
+  render: ({ title, image }) => <header>{image ? <img src={image.url} alt={image.alt} /> : null}{title}</header>,
+});
 const section = defineComponent({
   name: "section",
   fields: {},
@@ -34,7 +43,7 @@ const section = defineComponent({
 });
 
 const config = {
-  components: [heading, postList, featured, section],
+  components: [heading, postList, featured, section, hero],
   collections: [defineCollection({ slug: "leads", name: "Leads", admin: "inbox", fields: { email: { type: "text" } } })],
 };
 
@@ -231,5 +240,53 @@ describe("cache graph", () => {
     expect(await urls()).toEqual(["https://x.test/", "https://x.test/about", "https://x.test/blog/alpha"]);
     await cols.createEntry("posts", { data: { title: "Beta" }, publish: true });
     expect(await urls()).toContain("https://x.test/blog/beta");
+  });
+
+  it("a change to a child component deep inside sections shows once the page is published", async () => {
+    const p = await pages.createPage({
+      path: "/nested",
+      title: "Nested",
+      draft: content([node("section", {}, { content: [node("section", {}, { content: [node("heading", { text: "Child v1" })] })] })]),
+    });
+    await pages.publishPage(p.id);
+    expect(await view("nested")).toBe("<section><section><h1>Child v1</h1></section></section>");
+    const changed = content([node("section", {}, { content: [node("section", {}, { content: [node("heading", { text: "Child v2" })] })] })]);
+    await pages.updatePage(p.id, { draft: changed });
+    expect(await view("nested")).toContain("Child v1");
+    await pages.publishPage(p.id);
+    expect(await view("nested")).toBe("<section><section><h1>Child v2</h1></section></section>");
+  });
+
+  it("an entry picked inside nested sections in the layout follows the entry", async () => {
+    const { a, layout } = await site();
+    await pages.updatePage(layout.id, {
+      draft: content([
+        node("section", {}, { content: [node("section", {}, { content: [node("featured", { post: { collection: "posts", id: a.id } })] })] }),
+        { id: "o", type: LAYOUT_OUTLET, props: {} },
+      ]),
+    });
+    await pages.publishPage(layout.id);
+    expect(await view("about")).toContain("<section><section><strong>Alpha</strong></section></section>");
+    await cols.updateEntry(a.id, { data: { title: "Alpha v2" } });
+    await cols.publishEntry(a.id);
+    expect(await view("about")).toContain("<section><section><strong>Alpha v2</strong></section></section>");
+    await cols.unpublishEntry(a.id);
+    expect(await view("about")).toContain("<section><section><strong>none</strong></section></section>");
+  });
+
+  it("images are stored on the page as they were picked: editing the media item's alt text doesn't change live pages", async () => {
+    // Current behaviour, with or without the cache: a page keeps a copy of the image's url and alt.
+    process.env.MEDIA_DIR = await mkdtemp(path.join(tmpdir(), "ded-cache-media-"));
+    const m = await media.uploadMedia(new File([new Uint8Array(8)], "photo.png", { type: "image/png" }), { alt: "Old alt" });
+    const image = { id: m.id, url: m.url, alt: m.alt, width: null, height: null };
+    const p = await pages.createPage({ path: "/hero", title: "Hero", draft: content([node("hero", { title: "Hi", image })]) });
+    await pages.publishPage(p.id);
+    expect(await view("hero")).toContain(`<header><img src="${m.url}" alt="Old alt"/>Hi</header>`);
+    await media.updateMedia(m.id, { alt: "New alt" });
+    expect(fake.revalidated).not.toContain(expect.stringContaining(m.id));
+    fake.clear();
+    // Even with an empty cache the page shows the alt text it was published with.
+    expect(await view("hero")).toContain('alt="Old alt"');
+    delete process.env.MEDIA_DIR;
   });
 });
