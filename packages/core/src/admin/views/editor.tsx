@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CANVAS_TOKENS } from "../../shared/theme";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -155,6 +156,11 @@ function Editor({ initial }: { initial: PageRecord }) {
 
   /* ----- talk to the preview iframe ----- */
   const send = useCallback((msg: ToPreview) => frame.current?.contentWindow?.postMessage(msg, window.location.origin), []);
+  useEffect(() => {
+    if (!ready) return;
+    const css = getComputedStyle(document.documentElement);
+    send({ type: "ded:theme", vars: Object.fromEntries(CANVAS_TOKENS.map((t) => [t, css.getPropertyValue(t).trim()])) });
+  }, [ready, send]);
   useEffect(() => {
     if (ready) send({ type: "ded:tree", nodes, resolved, selectedId });
   }, [ready, nodes, resolved, selectedId, send]);
@@ -473,7 +479,7 @@ function Gallery({ components, onAdd, disabled }: { components: ComponentMeta[];
   return (
     <div className="panel-scroll">
       <div className="row" style={{ position: "relative" }}>
-        <Search size={14} style={{ position: "absolute", left: 10, color: "var(--text-muted)" }} />
+        <Search size={14} style={{ position: "absolute", left: 10, color: "var(--cms-color-text-muted)" }} />
         <input className="input" style={{ paddingLeft: 30 }} placeholder="Search components" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search components" />
       </div>
       <p className="xs muted">Drag onto the page, or click to add below the selected component.</p>
@@ -630,7 +636,7 @@ function PageSettings({
       </div>
       {!page.isLayout && (
         <>
-      <hr style={{ border: 0, borderTop: "1px solid var(--border)", width: "100%" }} />
+      <hr style={{ border: 0, borderTop: "1px solid var(--cms-color-border)", width: "100%" }} />
       <h2 style={{ fontSize: 14 }}>SEO</h2>
       <FieldInput
         name="seoTitle"
@@ -658,7 +664,7 @@ function PageSettings({
       </label>
         </>
       )}
-      <hr style={{ border: 0, borderTop: "1px solid var(--border)", width: "100%" }} />
+      <hr style={{ border: 0, borderTop: "1px solid var(--cms-color-border)", width: "100%" }} />
       <div className="stack" style={{ gap: 8 }}>
         {page.status === "changed" && (
           <Button size="sm" onClick={() => action("revert")}>

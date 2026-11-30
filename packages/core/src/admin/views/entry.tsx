@@ -156,7 +156,7 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
         )}
         {current?.publishedAt && <p className="xs muted">First published {formatDate(current.publishedAt)}</p>}
         {current && !readOnly && (
-          <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--border)", paddingTop: 16 }}>
+          <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--cms-color-border)", paddingTop: 16 }}>
             {current.publishedData && (
               <Button size="sm" onClick={unpublish}>
                 Unpublish

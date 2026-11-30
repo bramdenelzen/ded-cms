@@ -9,7 +9,9 @@ export type ToPreview =
       resolved: Record<string, Record<string, unknown>>;
       selectedId: string | null;
     }
-  | { type: "ded:select"; id: string | null };
+  | { type: "ded:select"; id: string | null }
+  /** Admin design tokens the canvas overlay uses, read from the admin document (see CANVAS_TOKENS). */
+  | { type: "ded:theme"; vars: Record<string, string> };
 
 /** Messages from the preview iframe to the editor. */
 export type FromPreview =

@@ -9,7 +9,8 @@ import { titleCase } from "../shared/fields";
 
 type AnyComponent = AnyComponentDefinition;
 
-const ACCENT = "#2563eb";
+/** Overlay colours come from the admin theme (sent as "ded:theme"), never from the site. */
+const ACCENT = "var(--cms-color-selection)";
 
 function post(msg: FromPreview) {
   window.parent?.postMessage(msg, window.location.origin);
@@ -58,7 +59,7 @@ export function PreviewRoot({ components }: { components: AnyComponent[] }) {
   const name = params.get("component");
   if (name) {
     const def = map.get(name);
-    if (!def) return <p style={{ fontFamily: "system-ui", padding: 16 }}>Unknown component “{name}”</p>;
+    if (!def) return <p style={{ fontFamily: "var(--cms-font-sans)", padding: 16 }}>Unknown component “{name}”</p>;
     const ex = def.examples?.[Number(params.get("example") ?? 0)];
     const node: Node = { id: "example", type: name, props: (ex?.props ?? {}) as Record<string, unknown> };
     return <RenderNodes nodes={[node]} components={map} edit={thumbnailHooks} />;
@@ -100,6 +101,10 @@ function EditCanvas({ components }: { components: Map<string, AnyComponent> }) {
         setNodes(e.data.nodes);
         setResolved(e.data.resolved);
         setSelectedId(e.data.selectedId);
+      } else if (e.data.type === "ded:theme") {
+        for (const [name, value] of Object.entries(e.data.vars)) {
+          if (name.startsWith("--cms-")) document.documentElement.style.setProperty(name, value);
+        }
       } else if (e.data.type === "ded:select") {
         setSelectedId(e.data.id);
         nodeEl(e.data.id)?.firstElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -319,8 +324,8 @@ function Chrome({
                 alignItems: "center",
                 gap: 6,
                 background: ACCENT,
-                color: "#fff",
-                font: "500 12px/1 system-ui, sans-serif",
+                color: "var(--cms-color-selection-foreground)",
+                font: "500 12px/1 var(--cms-font-sans)",
                 borderRadius: "4px 4px 0 0",
                 cursor: "grab",
                 pointerEvents: "auto",
@@ -362,7 +367,7 @@ function Outline({ box, dashed, fill }: { box: DOMRect; dashed?: boolean; fill?:
         height: box.height,
         outline: `2px ${dashed ? "dashed" : "solid"} ${ACCENT}`,
         outlineOffset: -1,
-        background: fill ? "rgba(37, 99, 235, 0.08)" : undefined,
+        background: fill ? "color-mix(in srgb, var(--cms-color-selection) 8%, transparent)" : undefined,
       }}
     />
   );
@@ -373,9 +378,9 @@ const emptyStyle: React.CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  border: "2px dashed #d4d4d8",
+  border: "2px dashed var(--cms-color-border-strong)",
   borderRadius: 8,
-  color: "#71717a",
-  font: "14px system-ui, sans-serif",
-  background: "rgba(250, 250, 250, 0.6)",
+  color: "var(--cms-color-text-muted)",
+  font: "14px var(--cms-font-sans)",
+  background: "color-mix(in srgb, var(--cms-color-surface-muted) 60%, transparent)",
 };

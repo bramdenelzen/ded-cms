@@ -20,7 +20,11 @@ import "./admin.css";
  */
 export function AdminLayout({ config, children }: { config: CmsConfig; children: ReactNode }) {
   return (
-    <html lang="en" style={themeStyle(config.admin?.theme)}>
+    <html
+      lang="en"
+      data-theme={config.admin?.theme?.mode === "dark" ? "dark" : undefined}
+      style={themeStyle(config.admin?.theme)}
+    >
       <body className="ded">{children}</body>
     </html>
   );

@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
+import type { ColorToken } from "./theme";
 import type { FieldMap, InferFields, CollectionField, Field } from "./fields";
 import { fieldLabel, titleCase } from "./fields";
 
@@ -180,11 +181,24 @@ export function defineCollection(def: CodeCollectionDefinition): CodeCollectionD
 /* ---------- Config ---------- */
 
 export interface AdminTheme {
-  /** Accent used for primary buttons and selection. Default black. */
+  /** Accent used for primary buttons and selection. Default black. Same as `colors.brand`. */
   brand?: string;
+  /** Text on the brand colour. Same as `colors["brand-foreground"]`. */
   brandForeground?: string;
+  /** Corner radius of buttons, inputs and cards (--cms-radius). */
   radius?: string;
+  /** Font family name for the admin (--cms-font-sans). The app has to load the font itself. */
   font?: string;
+  /**
+   * Any colour token, by name without the "--cms-color-" prefix, e.g. `{ surface: "#111", "text-muted": "#999" }`.
+   * Applies on top of the light or dark set chosen by `mode`. See COLOR_TOKENS for the full list.
+   */
+  colors?: Partial<Record<ColorToken, string>>;
+  /**
+   * "dark" switches the admin's neutral colours (backgrounds, borders, text) to a dark set,
+   * for brands whose own site is dark. Brand, radius and font still apply. Default "light".
+   */
+  mode?: "light" | "dark";
 }
 
 export interface AdminConfig {

@@ -91,7 +91,7 @@ export function InboxView({ slug }: { slug: string }) {
         }
       />
       <div className="row" style={{ position: "relative", maxWidth: 360 }}>
-        <Search size={14} style={{ position: "absolute", left: 10, color: "var(--text-muted)" }} />
+        <Search size={14} style={{ position: "absolute", left: 10, color: "var(--cms-color-text-muted)" }} />
         <input className="input" style={{ paddingLeft: 30 }} placeholder="Search messages" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search messages" />
       </div>
       {error && <div className="notice error">{error}</div>}
