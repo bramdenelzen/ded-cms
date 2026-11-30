@@ -81,6 +81,7 @@ Writes flush what they changed, in `collections.ts`, `pages.ts` and `inbox.ts`, 
 | Publish or unpublish the layout | `layout` |
 | Publish or unpublish a template | `schema`, `collection`, `base` of its collection |
 | Create, update or delete a collection, or change its fields | `schema`, `collection`, old and new `base` |
+| Delete a form submission | `entry:<id>`, `collection:<slug>` |
 | Draft saves, revert, media, users, inbox read state | nothing |
 
 Because a component's data is cached apart from the page it sits on, a nested change needs no walk up the tree: publishing an entry clears the queries and picks that read it (on any page, in the layout, inside any slot), and the page and layout trees around them stay cached. Only reads that embed the changed data are cleared, such as an entry page's route when the entry appears or disappears.
@@ -92,8 +93,13 @@ Rules that keep this correct:
 - A write that changes what the live site shows must flush its tags. `test/db/cache.test.tsx` covers each case with a tag-aware fake of `next/cache`; `e2e/tests/cache.spec.ts` checks the real cache in a production build.
 - Cached values pass through JSON, so they must be plain data.
 - The cache key includes a fingerprint of the code collections, so a deploy that changes them doesn't read old schemas.
+- A write that lands while a cached read is running would otherwise let the read store data from before the write, after the write cleared it. Each process counts its flushes; a read that sees the count change is not stored and is read again directly.
+- Next.js ignores tags over 256 characters (with only a warning), so a tag that would be longer (a deep path) is cut to 180 characters plus a hash of the whole tag.
+- Entries also expire after `cache.maxAge` seconds in the config (default 3600, `false` keeps them until cleared). This is a safety net for writes the core can't see, such as SQL run by hand; it is not how publishes reach the site.
 
-Limits: the default Next.js cache lives on each server's disk, and `revalidateTag` only clears it on the instance that ran the write. Running more than one instance needs a shared `cacheHandler` (for example Redis). Rendering still happens per request; only the database work is cached.
+Tests: `test/db/cache.test.tsx` and `test/db/cache-edges.test.tsx` cover each write and its edge cases. `cache-edges` also lists every write route in `handler.ts` as clearing or not, so a new route fails the suite until someone decides. Removing any `flush` call makes at least one test fail.
+
+Limits: the default Next.js cache lives on each server's disk, and `revalidateTag` only clears it on the instance that ran the write. Running more than one instance needs a shared `cacheHandler` (for example Redis), and the in-flight write check above only sees writes in its own process, so there `cache.maxAge` bounds how long a rare race can show old data. Rendering still happens per request; only the database work is cached.
 
 ## Field deletion check
 

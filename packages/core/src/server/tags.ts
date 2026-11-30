@@ -19,16 +19,46 @@ import { revalidateTag } from "next/cache";
  */
 export const TAG_PREFIX = "ded-cms:";
 
+/**
+ * Next.js drops tags longer than 256 characters (with only a warning), and a dropped tag would
+ * never be cleared. Long ones (deep paths) are shortened to a prefix plus a hash.
+ */
+export const MAX_TAG_LENGTH = 200;
+
+function tag(kind: string, value = ""): string {
+  const t = `${TAG_PREFIX}${kind}${value ? ":" + value : ""}`;
+  if (t.length <= MAX_TAG_LENGTH) return t;
+  return `${t.slice(0, MAX_TAG_LENGTH - 20)}~${fingerprint(t)}`;
+}
+
+/** A short, stable fingerprint of a string (two FNV-1a variants, so collisions need both to match). */
+export function fingerprint(s: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 13);
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
 export const tags = {
-  all: () => `${TAG_PREFIX}all`,
-  path: (path: string) => `${TAG_PREFIX}path:${path}`,
-  base: (basePath: string) => `${TAG_PREFIX}base:${basePath}`,
-  layout: () => `${TAG_PREFIX}layout`,
-  collection: (slug: string) => `${TAG_PREFIX}collection:${slug}`,
-  entry: (id: string) => `${TAG_PREFIX}entry:${id}`,
-  schema: (slug: string) => `${TAG_PREFIX}schema:${slug}`,
-  sitemap: () => `${TAG_PREFIX}sitemap`,
+  all: () => tag("all"),
+  path: (path: string) => tag("path", path),
+  base: (basePath: string) => tag("base", basePath),
+  layout: () => tag("layout"),
+  collection: (slug: string) => tag("collection", slug),
+  entry: (id: string) => tag("entry", id),
+  schema: (slug: string) => tag("schema", slug),
+  sitemap: () => tag("sitemap"),
 };
+
+/** Counts flushes in this process, so a cached read can tell that a write landed while it was reading. */
+let flushes = 0;
+export function flushCount() {
+  return flushes;
+}
 
 /** The base path an entry URL would sit under, e.g. "/blog" for "/blog/hello". Null for top-level paths. */
 export function basePathOf(path: string): string | null {
@@ -56,6 +86,7 @@ type Revalidate = (tag: string, profile?: unknown) => void;
 export function flush(list: Iterable<string | null | undefined | false>) {
   const unique = new Set<string>();
   for (const t of list) if (t) unique.add(t);
+  if (unique.size) flushes++;
   for (const tag of unique) {
     try {
       (revalidateTag as unknown as Revalidate)(tag, { expire: 0 });

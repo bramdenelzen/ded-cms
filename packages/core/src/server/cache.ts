@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import type { CollectionQueryValue, Entry } from "../shared/fields";
 import * as cols from "./collections";
 import * as pages from "./pages";
-import { routeTags, tags } from "./tags";
+import { flushCount, routeTags, tags } from "./tags";
 
 /**
  * Cached reads for the live site. Only published data goes through here: drafts, the editor
@@ -22,18 +22,40 @@ export interface Reader {
   getCollection(slug: string): Promise<cols.Collection | null>;
 }
 
-/** Changes when the code collection definitions change, so a deploy never reads an old cached schema. */
-let generation = "0";
-export function setCacheGeneration(value: string) {
-  generation = value;
+const options = {
+  /** Changes when the code collection definitions change, so a deploy never reads an old cached schema. */
+  generation: "0",
+  /** Seconds before cached data is refreshed even if nothing cleared it (`false`: never). */
+  maxAge: 3600 as number | false,
+};
+
+export function setCacheOptions(o: Partial<typeof options>) {
+  Object.assign(options, o);
 }
 
+/** Test seam: runs between a cached read's database query and storing its result. */
+export const testHooks: { afterRead?: (name: string) => Promise<void> } = {};
+
+/** Thrown inside a cached read whose data may predate a write that landed meanwhile, so it isn't stored. */
+class StaleRead extends Error {}
+
 async function cached<T>(name: string, keyParts: unknown[], tagList: string[], fn: () => Promise<T>): Promise<T> {
+  const read = async () => {
+    const before = flushCount();
+    const value = await fn();
+    await testHooks.afterRead?.(name);
+    // A publish between our query and the store would be lost: the flush ran before the entry
+    // existed, so the old data would stay cached. Don't store it; the caller gets a direct read.
+    if (flushCount() !== before) throw new StaleRead();
+    return value;
+  };
   try {
-    return await unstable_cache(fn, ["ded-cms", generation, name, JSON.stringify(keyParts)], {
+    return await unstable_cache(read, ["ded-cms", options.generation, name, JSON.stringify(keyParts)], {
       tags: [tags.all(), ...tagList],
+      revalidate: options.maxAge,
     })();
   } catch (e) {
+    if (e instanceof StaleRead) return fn();
     // Outside a Next.js server (scripts, tests) there is no cache: read directly.
     if (/incrementalCache missing/i.test(String((e as Error)?.message))) return fn();
     throw e;

@@ -13,6 +13,7 @@ import { createHandler } from "./handler";
 import * as cols from "./collections";
 import * as pages from "./pages";
 import * as cached from "./cache";
+import { fingerprint } from "./tags";
 import { mergeResolved, resolveProps } from "./resolve";
 import { RenderNodes } from "../render";
 import { AdminRoot } from "../admin";
@@ -53,7 +54,11 @@ export function createCms(config: CmsConfig) {
   const components = new Map<string, ComponentMeta>(config.components.map((c) => [c.name, toComponentMeta(c)]));
   const g = globalThis as unknown as { __dedSynced?: Promise<void> };
   // A deploy that changes code collections must not read schemas cached by the previous one.
-  cached.setCacheGeneration(hash(JSON.stringify(config.collections ?? [])));
+  cached.setCacheOptions({
+    generation: fingerprint(JSON.stringify(config.collections ?? [])),
+    // unstable_cache refuses 0; anything not positive means "no time limit".
+    maxAge: config.cache?.maxAge === false ? false : (config.cache?.maxAge ?? 3600) > 0 ? (config.cache?.maxAge ?? 3600) : false,
+  });
 
   async function ready() {
     await ensureMigrated();
@@ -230,13 +235,6 @@ export function createCms(config: CmsConfig) {
 }
 
 export type Cms = ReturnType<typeof createCms>;
-
-/** A short, stable fingerprint of a string (FNV-1a). */
-function hash(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
-}
 
 function text(v: unknown): string {
   return typeof v === "string" ? v : "";

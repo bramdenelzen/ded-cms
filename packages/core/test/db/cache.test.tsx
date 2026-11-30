@@ -104,8 +104,9 @@ describe("cache graph", () => {
     expect(first).toBe(
       "<section><strong>Alpha</strong><ul><li>Alpha</li></ul></section><section><ul><li>Alpha</li></ul></section>",
     );
-    // The layout and the home page list the same query, so it is one cache entry.
-    expect([...fake.misses].sort()).toEqual(["collection", "entry", "layout", "query", "route"]);
+    // The layout and the home page list the same query, so it is one cache entry (read once).
+    expect([...new Set(fake.misses)].sort()).toEqual(["collection", "entry", "layout", "query", "route"]);
+    expect(fake.misses.filter((m) => m === "query")).toHaveLength(1);
     fake.reset();
     expect(await view()).toBe(first);
     expect(fake.misses).toEqual([]);

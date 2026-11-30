@@ -5,6 +5,8 @@
  *
  * `misses` lists the cache names that ran their function, so tests can see what hit the database.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
+
 type Entry = { body: string; tags: string[]; at: number };
 
 export function createFakeNextCache() {
@@ -13,24 +15,26 @@ export function createFakeNextCache() {
   const misses: string[] = [];
   const revalidated: string[] = [];
   let clock = 0;
-  let depth = 0;
+  // Like Next.js, nesting is per call chain: concurrent reads are not nested in each other.
+  const inside = new AsyncLocalStorage<true>();
 
-  function unstable_cache<T>(fn: () => Promise<T>, keyParts: string[], opts: { tags?: string[] } = {}) {
+  const options: { keyParts: string[]; tags: string[]; revalidate?: number | false }[] = [];
+
+  function unstable_cache<T>(fn: () => Promise<T>, keyParts: string[], opts: { tags?: string[]; revalidate?: number | false } = {}) {
+    if (opts.revalidate === 0) throw new Error("Invariant revalidate: 0 can not be passed to unstable_cache()");
+    for (const t of opts.tags ?? []) if (t.length > 256) throw new Error(`tag too long: ${t}`);
+    options.push({ keyParts, tags: opts.tags ?? [], revalidate: opts.revalidate });
     return async (): Promise<T> => {
       const key = JSON.stringify(keyParts);
       const tags = opts.tags ?? [];
-      if (depth > 0) return fn();
+      if (inside.getStore()) return fn();
       const hit = store.get(key);
       if (hit && !hit.tags.some((t) => (expiredAt.get(t) ?? -1) >= hit.at)) return JSON.parse(hit.body);
       misses.push(keyParts[2]);
-      depth++;
-      try {
-        const value = await fn();
-        store.set(key, { body: JSON.stringify(value), tags, at: ++clock });
-        return value;
-      } finally {
-        depth--;
-      }
+      // Like Next.js, a result that throws is not stored.
+      const value = await inside.run(true, fn);
+      store.set(key, { body: JSON.stringify(value), tags, at: ++clock });
+      return value;
     };
   }
 
@@ -44,10 +48,15 @@ export function createFakeNextCache() {
     module: { unstable_cache, revalidateTag },
     misses,
     revalidated,
+    /** The options of every unstable_cache call. */
+    options,
+    /** How many results are stored. */
+    size: () => store.size,
     /** Forget what was recorded (not what is cached). */
     reset() {
       misses.length = 0;
       revalidated.length = 0;
+      options.length = 0;
     },
     clear() {
       store.clear();
