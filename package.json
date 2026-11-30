@@ -8,6 +8,7 @@
     "start": "pnpm --filter example start",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter @bramdenelzen/ded-cms test",
+    "e2e": "pnpm --filter e2e test",
     "seed": "pnpm --filter example seed"
   }
 }
