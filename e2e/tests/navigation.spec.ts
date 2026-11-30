@@ -40,3 +40,41 @@ test("navigating the admin keeps the sidebar and session mounted", async ({ page
 
   expect(sessionChecks).toBe(1);
 });
+
+/**
+ * A view appears only once its data is in: during navigation the content area shows the previous
+ * view until the next one is complete, never a header over an empty or "Loading…" body.
+ */
+test("switching views never shows a half-loaded view", async ({ page, api }) => {
+  await api.post("pages", { path: `/swap-${uid()}`, title: `Swap ${uid()}` });
+  await page.goto("/admin/media");
+  const sidebar = page.getByRole("navigation", { name: "Main" });
+  await expect(page.getByRole("heading", { name: "Media", level: 1 })).toBeVisible();
+
+  // Record every frame: which view's heading is up, and whether its body is there.
+  await page.evaluate(() => {
+    const w = window as unknown as { __frames: { h1: string; loading: boolean; rows: number }[]; __stop: boolean };
+    w.__frames = [];
+    w.__stop = false;
+    const tick = () => {
+      w.__frames.push({
+        h1: document.querySelector("main h1")?.textContent ?? "",
+        loading: !!document.querySelector("main .loading"),
+        rows: document.querySelectorAll("main a.row-link").length,
+      });
+      if (!w.__stop) requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await sidebar.getByRole("link", { name: "Pages" }).click();
+  await expect(page.locator("main a.row-link").first()).toBeVisible();
+  const frames = await page.evaluate(() => {
+    const w = window as unknown as { __frames: { h1: string; loading: boolean; rows: number }[]; __stop: boolean };
+    w.__stop = true;
+    return w.__frames;
+  });
+
+  expect(frames.some((f) => f.h1 === "Pages")).toBe(true);
+  expect(frames.filter((f) => f.loading)).toEqual([]);
+  expect(frames.filter((f) => f.h1 === "Pages" && f.rows === 0)).toEqual([]);
+});

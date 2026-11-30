@@ -8,7 +8,7 @@ import { Button, Dialog, Empty, FormField, Link, Loading, PageHeader, StatusBadg
 
 export function PagesList() {
   const { user } = useAdmin();
-  const { data, error, loading } = useLoad(() => api.get<PageRecord[]>("pages"), []);
+  const { data, error, loading } = useLoad("pages", () => api.get<PageRecord[]>("pages"));
   const [creating, setCreating] = useState(false);
   const router = useRouter();
   const canEdit = user.role !== "viewer";

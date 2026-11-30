@@ -11,9 +11,8 @@ import { Button, FormField, Link, Loading, PageHeader, StatusBadge, formatDate, 
 export function EntryEdit({ slug, id }: { slug: string; id: string | null }) {
   const { collections } = useAdmin();
   const c = collections.find((x) => x.slug === slug);
-  const { data, error } = useLoad(
-    () => (id ? api.get<{ entry: EntryRecord }>(`entries/${id}`).then((r) => r.entry) : Promise.resolve(null)),
-    [id],
+  const { data, error } = useLoad(`entries/${id ?? "new"}`, () =>
+    id ? api.get<{ entry: EntryRecord }>(`entries/${id}`).then((r) => r.entry) : Promise.resolve(null),
   );
   if (!c) return <Loading />;
   if (error) return <div className="page"><div className="notice error">{error}</div></div>;

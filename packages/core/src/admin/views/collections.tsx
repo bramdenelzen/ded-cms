@@ -162,10 +162,8 @@ function EntriesList({ collection: c }: { collection: Collection }) {
     const t = setTimeout(() => setDebounced(q), 200);
     return () => clearTimeout(t);
   }, [q]);
-  const { data, error, loading } = useLoad(
-    () => api.get<{ entries: EntryRecord[]; total: number }>(`collections/${c.slug}/entries?q=${encodeURIComponent(debounced)}&limit=100`),
-    [c.slug, debounced],
-  );
+  const entriesPath = `collections/${c.slug}/entries?q=${encodeURIComponent(debounced)}&limit=100`;
+  const { data, error, loading } = useLoad(entriesPath, () => api.get<{ entries: EntryRecord[]; total: number }>(entriesPath));
   const canEdit = user.role !== "viewer";
   const visible = c.fields.filter((f) => !f.archived && f.key !== c.titleField && ["text", "select", "date", "number"].includes(f.type)).slice(0, 2);
   const title = (e: EntryRecord) => String((c.titleField && e.data[c.titleField]) || e.slug || "Untitled");
@@ -249,7 +247,7 @@ function EntriesList({ collection: c }: { collection: Collection }) {
 }
 
 function GlobalView({ collection: c }: { collection: Collection }) {
-  const { data, error } = useLoad(() => api.get<{ entry: EntryRecord }>(`collections/${c.slug}/global`), [c.slug]);
+  const { data, error } = useLoad(`collections/${c.slug}/global`, () => api.get<{ entry: EntryRecord }>(`collections/${c.slug}/global`));
   return (
     <div className="page">
       <PageHeader

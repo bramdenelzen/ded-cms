@@ -8,7 +8,7 @@ import { Button, FormField, Loading, PageHeader, useAdmin, useLoad } from "../ui
 
 export function MediaLibrary() {
   const { user, toast } = useAdmin();
-  const { data, reload, setData } = useLoad(() => api.get<MediaRecord[]>("media"), []);
+  const { data, reload, setData } = useLoad("media", () => api.get<MediaRecord[]>("media"));
   const [selected, setSelected] = useState<MediaRecord | null>(null);
   const [alt, setAlt] = useState("");
   const canEdit = user.role !== "viewer";

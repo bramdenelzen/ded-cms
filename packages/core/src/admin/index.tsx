@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Settings, Users as UsersIcon } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
@@ -84,7 +84,15 @@ export function AdminProvider({ meta, children }: { meta: AdminMeta; children: R
   return (
     <InProvider.Provider value={true}>
       <Ctx.Provider value={ctx}>
-        {isFullscreen(pathToSegments(pathname)) ? children : <Shell>{children}</Shell>}
+        {isFullscreen(pathToSegments(pathname)) ? (
+          <Suspense fallback={<Loading />}>{children}</Suspense>
+        ) : (
+          <Shell>
+            {/* Views suspend until their first data is in. On navigation React keeps the previous
+                view up meanwhile; the fallback only shows on a fresh load of the admin. */}
+            <Suspense fallback={<Loading />}>{children}</Suspense>
+          </Shell>
+        )}
         {toasts}
       </Ctx.Provider>
     </InProvider.Provider>
