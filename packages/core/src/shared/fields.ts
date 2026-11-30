@@ -279,6 +279,11 @@ export type CollectionField = {
   collection?: string;
   /** Archived fields are hidden from forms but their data is kept. */
   archived?: boolean;
+  /**
+   * Code collections only, text-like fields: stored encrypted (AES-256-GCM with
+   * CMS_ENCRYPTION_KEY) and decrypted when read. Not searchable, filterable or sortable.
+   */
+  encrypted?: boolean;
 };
 
 export function titleCase(key: string): string {
