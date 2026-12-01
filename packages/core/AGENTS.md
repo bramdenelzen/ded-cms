@@ -368,7 +368,7 @@ The site and the admin use **separate root layouts** (route groups), so site CSS
 | `@bramdenelzen/ded-cms/server` | `siteOrigin(siteUrl?)` | The site's public origin: `siteUrl`, else the request host |
 | `@bramdenelzen/ded-cms/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme, and keeps the session and sidebar mounted while marketers move between admin pages) |
 | `@bramdenelzen/ded-cms/preview` | `PreviewRoot` | Editor canvas; render it from a client page |
-| `@bramdenelzen/ded-cms/next-config` | `withDedCms(nextConfig)` | Adds `@bramdenelzen/ded-cms` to `transpilePackages` and hides the dev badge in previews |
+| `@bramdenelzen/ded-cms/next-config` | `withDedCms(nextConfig)` | Adds `@bramdenelzen/ded-cms` to `transpilePackages`, hides the dev badge in previews and allows Vercel Blob media URLs in `next/image` |
 
 What `createCms(config)` returns:
 
@@ -391,6 +391,22 @@ What `createCms(config)` returns:
 - **The `<html>` and `<body>` of the site layout**, and its CSS import. The header and footer inside it come from the CMS (`cms.Layout`).
 - **`not-found.tsx`**: the 404 text is the site's own; it renders inside the CMS header and footer.
 - **Route segment config** such as `export const runtime` or `maxDuration`, if you need it: Next reads these as literals from the route file and does not follow re-exports.
+
+## Hosting and environment variables
+
+The same app runs in Docker or on a serverless host such as Vercel. Only environment variables differ:
+
+| Variable | Needed | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | Always | Postgres. On serverless hosts use the pooled connection string (Neon: the `-pooler` host). Migrations run on the first request. |
+| `MEDIA_DIR` | Docker | Folder for uploaded files (default `./uploads`), a volume in Docker. |
+| `BLOB_READ_WRITE_TOKEN` | Vercel | When set, media goes to Vercel Blob instead of `MEDIA_DIR`. Vercel sets it when a Blob store is connected to the project. |
+| `CMS_MEDIA_STORAGE` | Rarely | `local` or `blob`, to override the choice above (e.g. `local` in development after `vercel env pull`). |
+| `CMS_ENCRYPTION_KEY` | With encrypted fields | See "Encrypted fields". Must stay the same for the life of the database. |
+
+On Vercel: create a Neon database and a Blob store from the project's Storage tab (both set their variables), add `CMS_ENCRYPTION_KEY` if needed, and deploy. `output: "standalone"` in `next.config.ts` is for Docker and is harmless on Vercel. Media uploaded on one host does not move with the database: files on disk stay on disk, so copy them to Blob (or re-upload) when moving a site.
+
+On Blob, the admin uploads files straight from the browser to Blob with a one-file token (Vercel functions refuse request bodies over 4.5 MB), and `image.url` is the Blob CDN URL. Components render it the same way.
 
 ## White-labeling the admin
 

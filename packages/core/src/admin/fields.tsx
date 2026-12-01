@@ -730,23 +730,45 @@ function ImageInput({ value, onChange }: { value: ImageValue | null; onChange: (
   );
 }
 
-/** Upload a new file, or replace the file of an existing media item (`replaceId`). */
+/**
+ * Upload a new file, or replace the file of an existing media item (`replaceId`). The server first
+ * says where the file goes: posted to the CMS (local disk), or put straight into Vercel Blob storage
+ * with a one-file token, because serverless functions refuse large request bodies.
+ */
 export async function uploadFile(file: File, replaceId?: string): Promise<MediaRecord> {
-  const form = new FormData();
-  form.set("file", file);
+  let dims: { w: number; h: number } | null = null;
   if (file.type.startsWith("image/")) {
-    const dims = await new Promise<{ w: number; h: number } | null>((resolve) => {
+    dims = await new Promise<{ w: number; h: number } | null>((resolve) => {
       const img = new Image();
       img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
       img.onerror = () => resolve(null);
       img.src = URL.createObjectURL(file);
     });
-    if (dims) {
-      form.set("width", String(dims.w));
-      form.set("height", String(dims.h));
-    }
   }
-  return api.post<MediaRecord>(replaceId ? `media/${replaceId}/file` : "media", form);
+  const target = replaceId ? `media/${replaceId}/file` : "media";
+  const plan = await api.post<{ mode: "form" } | { mode: "direct"; pathname: string; token: string }>("media/uploads", {
+    filename: file.name,
+    mime: file.type,
+    size: file.size,
+    replaceId,
+  });
+  if (plan.mode === "direct") {
+    const { put } = await import("@vercel/blob/client");
+    await put(plan.pathname, file, {
+      access: "public",
+      token: plan.token,
+      contentType: file.type,
+      multipart: file.size > 5 * 1024 * 1024,
+    });
+    return api.post<MediaRecord>(target, { pathname: plan.pathname, width: dims?.w, height: dims?.h });
+  }
+  const form = new FormData();
+  form.set("file", file);
+  if (dims) {
+    form.set("width", String(dims.w));
+    form.set("height", String(dims.h));
+  }
+  return api.post<MediaRecord>(target, form);
 }
 
 export function UploadZone({ onUploaded }: { onUploaded: (m: MediaRecord) => void }) {

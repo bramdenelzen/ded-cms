@@ -379,6 +379,7 @@ const ROUTES: Record<string, "clears" | "never" | "when live"> = {
   "POST inbox/:slug/:id/read": "never",
   "POST inbox/:slug/:id/unread": "never",
   "DELETE inbox/:slug/:id": "clears",
+  "POST media/uploads": "never", // only hands out an upload path and token
   "POST media": "never", // a new file isn't on any page yet
   "PATCH media/:id": "clears", // images are shown live from the library
   "POST media/:id/file": "clears",

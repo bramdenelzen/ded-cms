@@ -24,7 +24,7 @@ The trade-off: marketer data is not typed at compile time. Components treat `ent
 | `cms_collections` | Slug, name, kind (`collection`/`global`), source (`admin`/`code`), fields, title field, base path, admin view (`hidden`/`inbox`, code collections only). Inbox display options (`inbox.title/preview/detail`) are not stored: they come from `cms.config.ts` via the admin meta, `detail` as a client component reference |
 | `cms_entries` | `data` (draft) and `published_data` (live), slug, publish time, `read_at` (inboxes) |
 | `cms_pages` | `path`, `template_for` or `is_layout` (exactly one), `draft` and `published` page trees |
-| `cms_media` | File metadata; bytes live on disk in `MEDIA_DIR` |
+| `cms_media` | File metadata, the storage key and (on Vercel Blob) the file's URL; bytes live on disk in `MEDIA_DIR` or in Blob (see "Media storage") |
 | `cms_migrations` | Applied schema migrations (run automatically on first request, with an advisory lock) |
 
 Draft and published versions are separate columns, so editing never touches the live site until Publish.
@@ -106,7 +106,19 @@ Rules that keep this correct:
 
 Tests: `test/db/cache.test.tsx`, `test/db/cache-edges.test.tsx` and `test/db/media-cache.test.tsx` cover each write and its edge cases; `e2e/tests/cache.spec.ts` and `e2e/tests/images.spec.ts` check them in a production build. `cache-edges` also lists every write route in `handler.ts` as clearing or not, so a new route fails the suite until someone decides. Removing any `flush` call makes at least one test fail.
 
-Limits: the default Next.js cache lives on each server's disk, and `revalidateTag` only clears it on the instance that ran the write. Running more than one instance needs a shared `cacheHandler` (for example Redis). The in-flight write check above only sees writes in its own process, so with several instances a read racing a publish on another instance can stay old until the next write to the same data or a cache clear. Rendering still happens per request; only the database work is cached.
+Limits: in Docker (`next start`) the default Next.js cache lives on the server's disk, and `revalidateTag` only clears it on the instance that ran the write, so running more than one container needs a shared `cacheHandler` (for example Redis). On Vercel the data cache is shared by all instances and `revalidateTag` clears it everywhere, so no handler is needed. The in-flight write check above only sees writes in its own process, so with several instances a read racing a publish on another instance can stay old until the next write to the same data or a cache clear. Rendering still happens per request; only the database work is cached.
+
+## Media storage
+
+`server/storage.ts` has two backends behind one interface: local disk (`MEDIA_DIR`) and Vercel Blob, chosen by `BLOB_READ_WRITE_TOKEN` (override with `CMS_MEDIA_STORAGE`). Serverless hosts have no lasting disk, so they need Blob.
+
+| | Local disk | Vercel Blob |
+| --- | --- | --- |
+| Storage key | the media id (one file, replaced in place) | `media/<id>/<name>`, `media/<id>/v<n>-<name>` after a replace |
+| URL | `/api/cms/media/file/<id>/…`, served by the CMS with a sandboxing CSP | the Blob CDN URL (`file_url`), on its own domain |
+| Upload | the admin posts the file as a form | `POST media/uploads` returns a token for one path; the browser puts the file in Blob, then `POST media` with `{ pathname }` records it |
+
+Direct uploads exist because Vercel functions refuse request bodies over 4.5 MB, below the 20 MB limit. The token only allows the file's type, 20 MB and one path, for 15 minutes. Recording checks the stored file again (it must exist, with an allowed type and size; a disallowed file is deleted), so the browser can't record a file it didn't upload. Server-side uploads (`uploadMedia`, the seed scripts' form posts) write to Blob directly. Rows from before storage keys (`storage_key` null) are local files named by id; on Blob, the old file route redirects to `file_url`. Each replaced file gets a new key and the old one is removed, so a Blob URL never changes content and can be cached for a year. An upload that never gets recorded leaves an unused file in Blob.
 
 ## Field deletion check
 
@@ -122,7 +134,7 @@ Limits: the default Next.js cache lives on each server's disk, and `revalidateTa
 
 - Every mutating API call requires the `x-ded-cms: 1` header (CSRF: browsers can't send custom headers cross-site without CORS).
 - Session cookies are `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS.
-- Media is served with a sandboxing `Content-Security-Policy` so uploaded SVGs can't run scripts.
+- Media is served with a sandboxing `Content-Security-Policy` so uploaded SVGs can't run scripts. On Vercel Blob, files are served from the Blob domain instead: an SVG opened there runs on that domain, which holds no CMS cookies, never on the site's origin.
 - Rich text is Markdown rendered without raw HTML. The admin edits it in a formatted editor (TipTap with `@tiptap/markdown`) that reads and writes Markdown, so storage and rendering do not depend on the editor. Saving re-serializes the Markdown, which may normalize syntax (e.g. `*` bullets become `-`); the rendered result is the same.
 - Code collection fields marked `encrypted` are stored as `{ "$enc": "v1.<key id>.<iv>.<tag>.<ciphertext>" }` (AES-256-GCM, `server/encryption.ts`). The collection slug and field key are the associated data, so a value moved to another field doesn't decrypt. Values are decrypted when rows are read (`rowToEntry`, the inbox list), and left out of search, filters and sorting. The live-site data cache (`cache.ts`) stores them still encrypted and decrypts after the read, because Next.js may keep that cache on disk.
 - Not yet done: login rate limiting, password reset by email, audit log.
@@ -133,4 +145,4 @@ Limits: the default Next.js cache lives on each server's disk, and `revalidateTa
 - No localization, scheduled publishing, approval workflow or version history beyond draft/published.
 - The editor canvas captures clicks to select components, so interactive parts (dropdown menus, the mobile menu button) only preview by hovering.
 - Inline text editing on the canvas is not built; text is edited in the side panel with instant preview.
-- Media is stored on local disk (a Docker volume). Swap in S3 or similar for multi-instance hosting.
+- Media is stored on local disk (a Docker volume) or Vercel Blob. Other object stores (S3) would be another backend in `server/storage.ts`.

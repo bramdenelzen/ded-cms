@@ -43,6 +43,8 @@ async function body<T = any>(req: Request): Promise<T> {
   }
 }
 
+const isJson = (req: Request) => (req.headers.get("content-type") ?? "").includes("application/json");
+
 function need(user: User | null, role: Role) {
   if (!user) throw new HttpError(401, "Please log in");
   if (!can(user, role)) throw new HttpError(403, "You don't have permission to do this");
@@ -238,11 +240,14 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
 
     /* media */
     ["GET", "media", "viewer", ({ url }) => media.listMedia({ q: url.searchParams.get("q") ?? undefined })],
+    // Step 1 of an upload: says whether to post the file here or put it straight into Blob storage.
+    ["POST", "media/uploads", "editor", async ({ req }) => media.planUpload(await body(req))],
     [
       "POST",
       "media",
       "editor",
       async ({ req }) => {
+        if (isJson(req)) return media.completeUpload(await body(req));
         const form = await req.formData();
         const file = form.get("file");
         if (!(file instanceof File)) throw new HttpError(400, "No file uploaded");
@@ -259,6 +264,7 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
       "media/:id/file",
       "editor",
       async ({ req, parts }) => {
+        if (isJson(req)) return media.completeUpload(await body(req), parts[1]);
         const form = await req.formData();
         const file = form.get("file");
         if (!(file instanceof File)) throw new HttpError(400, "No file uploaded");
@@ -282,7 +288,12 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
       "media/file/:id/:name",
       "public",
       async ({ parts }) => {
-        const { media: m, body: data } = await media.readMediaFile(parts[2]);
+        const file = await media.readMediaFile(parts[2]);
+        // On Blob storage the file has its own URL; this route only serves links stored before that.
+        if ("redirect" in file) {
+          return new Response(null, { status: 307, headers: { location: file.redirect, "cache-control": "public, max-age=3600" } });
+        }
+        const { media: m, body: data } = file;
         return new Response(new Uint8Array(data), {
           headers: {
             "content-type": m.mime,

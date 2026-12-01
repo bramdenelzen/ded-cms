@@ -4,12 +4,16 @@ type Sql = postgres.Sql<{}>;
 
 const g = globalThis as unknown as { __dedSql?: Sql; __dedMigrated?: Promise<void> };
 
-/** One shared connection pool per process (survives Next.js hot reloads). */
+/**
+ * One shared connection pool per process (survives Next.js hot reloads). On serverless hosts use the
+ * database's pooled connection string (for Neon: the `-pooler` host); idle connections close after
+ * 20 seconds so suspended instances don't hold them.
+ */
 export function sql(): Sql {
   if (!g.__dedSql) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("ded-cms: DATABASE_URL is not set");
-    g.__dedSql = postgres(url, { max: 10, onnotice: () => {} });
+    g.__dedSql = postgres(url, { max: 10, idle_timeout: 20, onnotice: () => {} });
   }
   return g.__dedSql;
 }
@@ -105,6 +109,12 @@ const MIGRATIONS: { id: number; name: string; sql: string }[] = [
     name: "media file versions",
     // Bumped when a file is replaced, so its URL changes and no cache serves the old file.
     sql: `alter table cms_media add column version integer not null default 1;`,
+  },
+  {
+    id: 5,
+    name: "media storage keys",
+    // Where the file is stored (null: on local disk, named by id) and, for Vercel Blob, its public URL.
+    sql: `alter table cms_media add column storage_key text, add column file_url text;`,
   },
 ];
 

@@ -15,7 +15,7 @@ describe("migrations", () => {
       "cms_users",
     ]);
     const done = await sql()<{ id: number }[]>`select id from cms_migrations order by id`;
-    expect(done.map((r) => r.id)).toEqual([1, 2, 3, 4]);
+    expect(done.map((r) => r.id)).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("is a no-op when run again, also from a fresh process state", async () => {
@@ -23,7 +23,7 @@ describe("migrations", () => {
     await ensureMigrated();
     await Promise.all([ensureMigrated(), ensureMigrated()]);
     const [r] = await sql()<{ n: number }[]>`select count(*)::int as n from cms_migrations`;
-    expect(r.n).toBe(4);
+    expect(r.n).toBe(5);
   });
 
   it("allows only one site layout page", async () => {
