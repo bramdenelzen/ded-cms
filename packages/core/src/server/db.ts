@@ -100,6 +100,12 @@ const MIGRATIONS: { id: number; name: string; sql: string }[] = [
       alter table cms_entries add column read_at timestamptz;
     `,
   },
+  {
+    id: 4,
+    name: "media file versions",
+    // Bumped when a file is replaced, so its URL changes and no cache serves the old file.
+    sql: `alter table cms_media add column version integer not null default 1;`,
+  },
 ];
 
 /** Runs pending migrations once per process. Safe with several app instances (advisory lock). */

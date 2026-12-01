@@ -1,7 +1,8 @@
 import type { ComponentMeta, Node } from "../shared/config";
 import type { CollectionQueryValue, Entry, EntryMap, EntryMapValueChoice, EntryRefValue, Field, FieldMap } from "../shared/fields";
 import { entryMapEmpty, entryMapFieldKey, entryText, hasTokens, interpolate, safeHref, type CollectionField, type LinkValue } from "../shared/fields";
-import { findEntryById, getCollection, queryEntries } from "./collections";
+import { directReader, type Reader } from "./cache";
+import { liveImage } from "./images";
 import { walk } from "../shared/tree";
 
 export interface ResolveContext {
@@ -10,6 +11,12 @@ export interface ResolveContext {
   entry?: Entry | null;
   /** Schema of the entry's collection (filled in by resolveProps). */
   fields?: CollectionField[];
+  /** Where collection data comes from: cached reads on the live site, direct reads for drafts (the default). */
+  read?: Reader;
+}
+
+function reader(ctx: ResolveContext): Reader {
+  return ctx.read ?? directReader(ctx.draft);
 }
 
 const TEXT_TYPES = new Set(["text", "textarea", "richText"]);
@@ -22,6 +29,8 @@ function isBind(v: unknown): v is { $bind: string } {
 function needsResolve(field: Field, value: unknown, ctx: ResolveContext): boolean {
   if (isBind(value)) return true;
   if (field.type === "collectionQuery" || field.type === "entry") return true;
+  // Images are read live from the media library (current file and alt text).
+  if (field.type === "image" && value != null) return true;
   if (ctx.entry && TEXT_TYPES.has(field.type) && hasTokens(value)) return true;
   if (field.type === "link" && value && typeof value === "object") {
     const l = value as Record<string, unknown>;
@@ -62,9 +71,14 @@ function boundValue(field: Field, key: string, ctx: ResolveContext): unknown {
 }
 
 async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): Promise<unknown> {
-  if (isBind(value)) return boundValue(field, value.$bind, ctx);
+  if (isBind(value)) {
+    const bound = boundValue(field, value.$bind, ctx);
+    return field.type === "image" ? liveImage(bound, (id) => reader(ctx).getMedia(id)) : bound;
+  }
   if (TEXT_TYPES.has(field.type) && typeof value === "string") return interpolate(value, ctx.entry, ctx.fields);
   switch (field.type) {
+    case "image":
+      return liveImage(value, (id) => reader(ctx).getMedia(id));
     case "link": {
       if (!value || typeof value !== "object") return value;
       const l = value as LinkValue & Record<string, unknown>;
@@ -74,13 +88,13 @@ async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): 
     case "collectionQuery": {
       const q = value as CollectionQueryValue | null;
       if (!q?.collection) return [];
-      return applyMap(await queryEntries(q, { draft: ctx.draft }), q.collection, field.map, q.map);
+      return applyMap(await reader(ctx).queryEntries(q), q.collection, field.map, q.map, ctx);
     }
     case "entry": {
       const ref = value as EntryRefValue | null;
       if (!ref?.collection || !ref.id) return null;
-      const entry = await findEntryById(ref.collection, ref.id, { draft: ctx.draft });
-      return entry ? (await applyMap([entry], ref.collection, field.map, ref.map))[0] : null;
+      const entry = await reader(ctx).findEntryById(ref.collection, ref.id);
+      return entry ? (await applyMap([entry], ref.collection, field.map, ref.map, ctx))[0] : null;
     }
     case "list": {
       if (!Array.isArray(value)) return [];
@@ -100,9 +114,15 @@ async function resolveValue(field: Field, value: unknown, ctx: ResolveContext): 
 }
 
 /** Fill `entry.fields` with the collection fields the marketer picked for each slot of the field's map. */
-async function applyMap(entries: Entry[], collection: string, map: EntryMap | undefined, choice: EntryMapValueChoice | undefined): Promise<Entry[]> {
+async function applyMap(
+  entries: Entry[],
+  collection: string,
+  map: EntryMap | undefined,
+  choice: EntryMapValueChoice | undefined,
+  ctx: ResolveContext,
+): Promise<Entry[]> {
   if (!map || entries.length === 0) return entries;
-  const c = await getCollection(collection).catch(() => null);
+  const c = await reader(ctx).getCollection(collection);
   const keys = Object.entries(map).map(([slot, def]) => [slot, def, entryMapFieldKey(def, choice?.[slot], c?.fields ?? [])] as const);
   return entries.map((e) => ({
     ...e,
@@ -121,7 +141,7 @@ export async function resolveProps(
   ctx: ResolveContext,
 ): Promise<Record<string, Record<string, unknown>>> {
   if (ctx.entry && !ctx.fields) {
-    const c = await getCollection(ctx.entry.collection).catch(() => null);
+    const c = await reader(ctx).getCollection(ctx.entry.collection);
     ctx = { ...ctx, fields: c?.fields };
   }
   const jobs: Promise<void>[] = [];

@@ -92,6 +92,8 @@ describe("routing and protection", () => {
     ["GET", "inbox", "viewer"],
     ["DELETE", "inbox/leads/x", "editor"],
     ["POST", "media", "editor"],
+    ["POST", "media/x/file", "editor"],
+    ["POST", "cache/clear", "admin"],
   ])("%s %s needs at least %s", async (method, p, role) => {
     const roles = ["viewer", "editor", "admin"] as const;
     for (const r of roles.slice(0, roles.indexOf(role as (typeof roles)[number]))) {
@@ -289,6 +291,55 @@ describe("media API", () => {
     expect((await call("PATCH", `media/${up.json.id}`, { cookie, body: { alt: "New" } })).json.alt).toBe("New");
     expect((await call("DELETE", `media/${up.json.id}`, { cookie })).json).toEqual({ ok: true });
     expect((await call("GET", up.json.url.replace("/api/cms/", ""))).status).toBe(404);
+  });
+
+  it("replaces a file: same id and alt, new URL, new bytes", async () => {
+    const { cookie } = await login("editor");
+    const form = new FormData();
+    form.set("file", new File(["first"], "photo.png", { type: "image/png" }));
+    form.set("width", "10");
+    form.set("height", "5");
+    form.set("alt", "A dog");
+    const up = (await call("POST", "media", { cookie, raw: form })).json;
+    expect(up).toMatchObject({ version: 1, url: `/api/cms/media/file/${up.id}/photo.png` });
+
+    const swap = new FormData();
+    swap.set("file", new File(["second file"], "photo.webp", { type: "image/webp" }));
+    swap.set("width", "20");
+    swap.set("height", "8");
+    const r = (await call("POST", `media/${up.id}/file`, { cookie, raw: swap })).json;
+    expect(r).toMatchObject({ id: up.id, alt: "A dog", filename: "photo.webp", mime: "image/webp", width: 20, height: 8, version: 2 });
+    expect(r.url).toBe(`/api/cms/media/file/${up.id}/v2-photo.webp`);
+    expect(r.url).not.toBe(up.url);
+    const file = await call("GET", r.url.replace("/api/cms/", ""));
+    expect(file.res.headers.get("content-type")).toBe("image/webp");
+    expect(await file.res.text()).toBe("second file");
+    // The old URL still answers (the server reads only the id), so nothing breaks mid-deploy.
+    expect((await call("GET", up.url.replace("/api/cms/", ""))).status).toBe(200);
+
+    // Same name again still gets a new URL.
+    const again = new FormData();
+    again.set("file", new File(["third"], "photo.webp", { type: "image/webp" }));
+    expect((await call("POST", `media/${up.id}/file`, { cookie, raw: again })).json.url).toBe(`/api/cms/media/file/${up.id}/v3-photo.webp`);
+  });
+
+  it("refuses a bad replacement and keeps the old file", async () => {
+    const { cookie } = await login("editor");
+    const form = new FormData();
+    form.set("file", new File(["keep me"], "a.png", { type: "image/png" }));
+    const up = (await call("POST", "media", { cookie, raw: form })).json;
+    const bad = new FormData();
+    bad.set("file", new File(["x"], "a.exe", { type: "application/x-msdownload" }));
+    expect((await call("POST", `media/${up.id}/file`, { cookie, raw: bad })).status).toBe(415);
+    const none = new FormData();
+    none.set("file", "not a file");
+    expect((await call("POST", `media/${up.id}/file`, { cookie, raw: none })).status).toBe(400);
+    const missing = new FormData();
+    missing.set("file", new File(["x"], "a.png", { type: "image/png" }));
+    expect((await call("POST", "media/00000000-0000-0000-0000-000000000000/file", { cookie, raw: missing })).status).toBe(404);
+    const list = (await call("GET", "media", { cookie })).json;
+    expect(list.find((m: { id: string }) => m.id === up.id)).toMatchObject({ version: 1, filename: "a.png" });
+    expect(await (await call("GET", up.url.replace("/api/cms/", ""))).res.text()).toBe("keep me");
   });
 
   it("400 without a file", async () => {
