@@ -20,7 +20,7 @@ const TYPE_LABELS: Record<CollectionFieldType, string> = {
 };
 
 export function SchemaEditor({ slug }: { slug: string }) {
-  const { collections, refreshCollections, toast, user } = useAdmin();
+  const { collections, refreshCollections, toast, confirm, user } = useAdmin();
   const router = useRouter();
   const c = collections.find((x) => x.slug === slug);
   const [editing, setEditing] = useState<CollectionField | "new" | null>(null);
@@ -120,7 +120,13 @@ export function SchemaEditor({ slug }: { slug: string }) {
             <Button
               variant="danger"
               onClick={async () => {
-                if (!window.confirm(`Delete “${c.name}”?`)) return;
+                const ok = await confirm({
+                  title: `Delete “${c.name}”?`,
+                  message: "This cannot be undone.",
+                  confirmLabel: `Delete ${c.kind === "global" ? "global" : "collection"}`,
+                  danger: true,
+                });
+                if (!ok) return;
                 try {
                   await api.del(`collections/${c.slug}`);
                   await refreshCollections();

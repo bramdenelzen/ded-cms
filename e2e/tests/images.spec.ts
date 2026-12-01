@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { canvas, expect, node, test, uid, type Api } from "../fixtures";
+import { answerConfirm, canvas, expect, node, test, uid, type Api } from "../fixtures";
 
 /**
  * Images are shown live from the media library: an alt text edit, a replaced file or a deleted file
@@ -72,8 +72,8 @@ test("alt text, a replaced file and a deleted file show on the live page", async
   // Deleted from the library: the page shows no image instead of a broken one.
   await page.goto("/admin/media");
   await page.getByRole("button", { name: "wide.png" }).click();
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Delete" }).click();
+  await answerConfirm(page, "Delete “wide.png”?", "Delete file");
   expect((await page.goto(path))?.status()).toBe(200);
   await expect(img).toHaveCount(0);
 });

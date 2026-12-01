@@ -7,7 +7,7 @@ import { UploadZone, uploadFile } from "../fields";
 import { Button, FormField, Loading, PageHeader, useAdmin, useLoad } from "../ui";
 
 export function MediaLibrary() {
-  const { user, toast } = useAdmin();
+  const { user, toast, confirm } = useAdmin();
   const { data, reload, setData } = useLoad("media", () => api.get<MediaRecord[]>("media"));
   const [selected, setSelected] = useState<MediaRecord | null>(null);
   const [alt, setAlt] = useState("");
@@ -91,10 +91,21 @@ export function MediaLibrary() {
                   <Button
                     variant="danger"
                     onClick={async () => {
-                      if (!window.confirm("Delete this file? Pages that use it will show an empty image.")) return;
-                      await api.del(`media/${selected.id}`);
-                      setSelected(null);
-                      reload();
+                      const ok = await confirm({
+                        title: `Delete “${selected.filename}”?`,
+                        message: "Pages that use it will show no image. This cannot be undone.",
+                        confirmLabel: "Delete file",
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      try {
+                        await api.del(`media/${selected.id}`);
+                        setSelected(null);
+                        reload();
+                        toast("File deleted");
+                      } catch (err: any) {
+                        toast(err.message, { error: true });
+                      }
                     }}
                   >
                     <Trash2 /> Delete

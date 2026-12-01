@@ -12,7 +12,7 @@ const ROLE_HELP: Record<Role, string> = {
 };
 
 export function UsersView() {
-  const { user: me, toast } = useAdmin();
+  const { user: me, toast, confirm } = useAdmin();
   const { data, reload } = useLoad("users", () => api.get<User[]>("users"));
   const [inviting, setInviting] = useState(false);
   if (me.role !== "admin") return <div className="page"><div className="notice error">Only admins can manage users.</div></div>;
@@ -72,7 +72,13 @@ export function UsersView() {
                         icon
                         aria-label={`Remove ${u.email}`}
                         onClick={async () => {
-                          if (!window.confirm(`Remove ${u.email}?`)) return;
+                          const ok = await confirm({
+                            title: `Remove ${u.email}?`,
+                            message: "They can no longer sign in to the admin.",
+                            confirmLabel: "Remove user",
+                            danger: true,
+                          });
+                          if (!ok) return;
                           try {
                             await api.del(`users/${u.id}`);
                             reload();

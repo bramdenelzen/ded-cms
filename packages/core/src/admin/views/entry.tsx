@@ -35,7 +35,7 @@ export function EntryEdit({ slug, id }: { slug: string; id: string | null }) {
 
 /** Form for one entry (also used for globals). */
 export function EntryForm({ collection: c, entry }: { collection: Collection; entry: EntryRecord | null }) {
-  const { user, toast } = useAdmin();
+  const { user, toast, confirm } = useAdmin();
   const router = useRouter();
   const readOnly = user.role === "viewer";
   const [current, setCurrent] = useState<EntryRecord | null>(entry);
@@ -83,7 +83,9 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
   };
 
   const remove = async () => {
-    if (!current || !window.confirm("Delete this entry? This cannot be undone.")) return;
+    if (!current) return;
+    const ok = await confirm({ title: "Delete this entry?", message: "This cannot be undone.", confirmLabel: "Delete entry", danger: true });
+    if (!ok) return;
     try {
       await api.del(`entries/${current.id}`);
       toast("Entry deleted");

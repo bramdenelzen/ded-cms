@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Settings, Users as UsersIcon } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
 import { api, type Collection, type Inbox, type User } from "./api";
-import { BASE, Button, Ctx, FormField, Link, Loading, href, useToasts, type AdminCtx } from "./ui";
+import { BASE, Button, Ctx, FormField, Link, Loading, href, useConfirm, useToasts, type AdminCtx } from "./ui";
 import { PagesList } from "./views/pages";
 import { PageEditor } from "./views/editor";
 import { CollectionsList, CollectionView } from "./views/collections";
@@ -29,6 +29,7 @@ export function AdminProvider({ meta, children }: { meta: AdminMeta; children: R
   const [collections, setCollections] = useState<Collection[]>([]);
   const [inboxes, setInboxes] = useState<Inbox[]>([]);
   const { toast, view: toasts } = useToasts();
+  const { confirm, view: confirmView } = useConfirm();
   const pathname = usePathname();
 
   useEffect(() => {
@@ -67,8 +68,9 @@ export function AdminProvider({ meta, children }: { meta: AdminMeta; children: R
         inboxes,
         refreshInboxes,
         toast,
+        confirm,
       },
-    [meta, user, collections, refreshCollections, inboxes, refreshInboxes, toast],
+    [meta, user, collections, refreshCollections, inboxes, refreshInboxes, toast, confirm],
   );
 
   if (!state) return <Loading />;
@@ -93,6 +95,7 @@ export function AdminProvider({ meta, children }: { meta: AdminMeta; children: R
             <Suspense fallback={<Loading />}>{children}</Suspense>
           </Shell>
         )}
+        {confirmView}
         {toasts}
       </Ctx.Provider>
     </InProvider.Provider>
