@@ -1,6 +1,6 @@
 {
   "name": "@bramdenelzen/ded-cms",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "ded-cms: a Next.js native CMS where developers ship components and marketers build pages and collections.",
   "license": "UNLICENSED",
   "repository": {
