@@ -1,8 +1,9 @@
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "./db";
 import { HttpError } from "./auth";
 import type { ImageValue } from "../shared/fields";
+import { flush, mediaChanged } from "./tags";
 
 export interface MediaRecord {
   id: string;
@@ -13,6 +14,8 @@ export interface MediaRecord {
   height: number | null;
   alt: string;
   url: string;
+  /** Goes up each time the file is replaced. Part of the URL. */
+  version: number;
   createdAt: string;
 }
 
@@ -23,8 +26,13 @@ function mediaDir() {
   return path.resolve(process.env.MEDIA_DIR || "./uploads");
 }
 
-export function mediaUrl(id: string, filename: string) {
-  return `/api/cms/media/file/${id}/${encodeURIComponent(filename)}`;
+/**
+ * Files are served with a one-year immutable cache header, and Next.js image optimization keys its
+ * resized copies on the URL. So a replaced file needs a new URL: from version 2 on the name segment
+ * starts with the version. The server reads only the id, so old URLs still resolve.
+ */
+export function mediaUrl(id: string, filename: string, version = 1) {
+  return `/api/cms/media/file/${id}/${version > 1 ? `v${version}-` : ""}${encodeURIComponent(filename)}`;
 }
 
 function rowToMedia(r: any): MediaRecord {
@@ -36,7 +44,8 @@ function rowToMedia(r: any): MediaRecord {
     width: r.width,
     height: r.height,
     alt: r.alt,
-    url: mediaUrl(r.id, r.filename),
+    url: mediaUrl(r.id, r.filename, r.version ?? 1),
+    version: r.version ?? 1,
     createdAt: r.created_at?.toISOString?.() ?? r.created_at,
   };
 }
@@ -61,10 +70,14 @@ export async function getMedia(id: string): Promise<MediaRecord> {
   return rowToMedia(row);
 }
 
-export async function uploadMedia(file: File, meta: { width?: number; height?: number; alt?: string }): Promise<MediaRecord> {
+function checkFile(file: File) {
   if (file.size > MAX_BYTES) throw new HttpError(413, "Files can be at most 20 MB");
   if (!ALLOWED.test(file.type)) throw new HttpError(415, `File type ${file.type || "unknown"} is not allowed`);
-  const filename = (file.name || "file").replace(/[^\w.\-]+/g, "_").slice(-120);
+  return (file.name || "file").replace(/[^\w.\-]+/g, "_").slice(-120);
+}
+
+export async function uploadMedia(file: File, meta: { width?: number; height?: number; alt?: string }): Promise<MediaRecord> {
+  const filename = checkFile(file);
   const [row] = await sql()`
     insert into cms_media (filename, mime, size, width, height, alt)
     values (${filename}, ${file.type}, ${file.size}, ${meta.width ?? null}, ${meta.height ?? null}, ${meta.alt ?? ""})
@@ -76,13 +89,37 @@ export async function uploadMedia(file: File, meta: { width?: number; height?: n
 
 export async function updateMedia(id: string, patch: { alt?: string }): Promise<MediaRecord> {
   await getMedia(id);
-  if (patch.alt !== undefined) await sql()`update cms_media set alt = ${patch.alt} where id = ${id}`;
+  if (typeof patch.alt === "string") {
+    await sql()`update cms_media set alt = ${patch.alt} where id = ${id}`;
+    flush(mediaChanged(id));
+  }
+  return getMedia(id);
+}
+
+/**
+ * Swap the file behind a media item, keeping its id and alt text, so every page and entry that
+ * shows it gets the new file. The URL changes (see `mediaUrl`).
+ */
+export async function replaceMediaFile(id: string, file: File, meta: { width?: number; height?: number }): Promise<MediaRecord> {
+  await getMedia(id);
+  const filename = checkFile(file);
+  await mkdir(mediaDir(), { recursive: true });
+  // Write first: if this fails, the record still points at the old file, which is untouched.
+  const tmp = path.join(mediaDir(), `${id}.upload`);
+  await writeFile(tmp, Buffer.from(await file.arrayBuffer()));
+  await rename(tmp, path.join(mediaDir(), id));
+  await sql()`
+    update cms_media set filename = ${filename}, mime = ${file.type}, size = ${file.size},
+      width = ${meta.width ?? null}, height = ${meta.height ?? null}, version = version + 1
+    where id = ${id}`;
+  flush(mediaChanged(id));
   return getMedia(id);
 }
 
 export async function deleteMedia(id: string) {
   await getMedia(id);
   await sql()`delete from cms_media where id = ${id}`;
+  flush(mediaChanged(id));
   await unlink(path.join(mediaDir(), id)).catch(() => {});
 }
 

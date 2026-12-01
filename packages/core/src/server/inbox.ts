@@ -2,6 +2,7 @@ import { sql } from "./db";
 import { HttpError } from "./auth";
 import type { CollectionField } from "../shared/fields";
 import { encryptedKeys, openData } from "./encryption";
+import { entryChanged, flush } from "./tags";
 
 /**
  * Inboxes: code collections with `admin: "inbox"`. Marketers can read entries, mark them
@@ -80,5 +81,7 @@ export async function setRead(slug: string, entryId: string, read: boolean): Pro
 export async function deleteInboxEntry(slug: string, entryId: string): Promise<{ ok: true }> {
   await inboxEntry(slug, entryId);
   await sql()`delete from cms_entries where id = ${entryId}`;
+  // Server code may list inbox entries with cms.find.
+  flush(entryChanged({ slug, basePath: null }, entryId));
   return { ok: true };
 }

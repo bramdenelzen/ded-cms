@@ -145,6 +145,11 @@ export interface ImageValue {
   alt: string;
   width: number | null;
   height: number | null;
+  /**
+   * The marketer typed alt text for this placement. Without it the media library's alt text is
+   * used (see `server/images.ts`).
+   */
+  customAlt?: boolean;
 }
 
 export interface LinkValue {

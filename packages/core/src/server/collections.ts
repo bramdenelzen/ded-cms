@@ -5,6 +5,7 @@ import type { CodeCollectionDefinition, Node, PageContent } from "../shared/conf
 import { titleCase } from "../shared/fields";
 import { walk } from "../shared/tree";
 import { assertEncryptionKey, encryptedKeys, openData, sealData } from "./encryption";
+import { collectionChanged, entryChanged, flush } from "./tags";
 
 export interface Collection {
   id: string;
@@ -51,8 +52,13 @@ function rowToCollection(r: any): Collection {
   };
 }
 
-/** `collection` is the collection's slug: encrypted values are bound to it and decrypted here. */
-function rowToEntry(r: any, collection: string): EntryRecord {
+/**
+ * `collection` is the collection's slug: encrypted values are bound to it and decrypted here.
+ * `sealed` keeps them encrypted, for reads that are cached (see `cache.ts`): the cache then holds
+ * ciphertext only, and the caller decrypts with `openData` after reading from it.
+ */
+function rowToEntry(r: any, collection: string, sealed = false): EntryRecord {
+  const open = <T extends Record<string, unknown> | null>(d: T) => (sealed ? d : openData(collection, d));
   const status =
     r.published_data == null
       ? "draft"
@@ -63,8 +69,8 @@ function rowToEntry(r: any, collection: string): EntryRecord {
     id: r.id,
     collectionId: r.collection_id,
     slug: r.slug,
-    data: openData(collection, r.data),
-    publishedData: openData(collection, r.published_data),
+    data: open(r.data),
+    publishedData: open(r.published_data),
     publishedAt: r.published_at?.toISOString?.() ?? r.published_at ?? null,
     updatedAt: r.updated_at?.toISOString?.() ?? r.updated_at,
     status,
@@ -121,7 +127,10 @@ export async function createCollection(input: {
     if (e?.code === "23505") throw new HttpError(409, `A collection with slug "${input.slug}" already exists`);
     throw e;
   }
-  return getCollection(input.slug);
+  const created = await getCollection(input.slug);
+  // Pages may already query this slug (and got nothing while it didn't exist).
+  flush(collectionChanged(created));
+  return created;
 }
 
 export async function updateCollection(
@@ -141,7 +150,9 @@ export async function updateCollection(
     if (e?.code === "23505") throw new HttpError(409, "Another collection already uses this base path");
     throw e;
   }
-  return getCollection(slug);
+  const updated = await getCollection(slug);
+  flush(collectionChanged(updated, c.basePath));
+  return updated;
 }
 
 export async function deleteCollection(slug: string) {
@@ -154,6 +165,7 @@ export async function deleteCollection(slug: string) {
     throw new HttpError(409, `"${c.name}" is used on ${refs.length} page(s).`, { pages: refs });
   }
   await sql()`delete from cms_collections where id = ${c.id}`;
+  flush(collectionChanged(c));
 }
 
 /* ---------- Fields ---------- */
@@ -179,6 +191,8 @@ function validateField(f: CollectionField, opts: { code?: boolean } = {}): Colle
 
 async function saveFields(c: Collection, fields: CollectionField[]) {
   await sql()`update cms_collections set fields = ${sql().json(fields as any)}, updated_at = now() where id = ${c.id}`;
+  // Field maps, title fields and bindings read the schema when a page renders.
+  flush(collectionChanged(c));
 }
 
 export async function addField(slug: string, field: CollectionField): Promise<Collection> {
@@ -394,6 +408,7 @@ export async function createEntry(
       values (${c.id}, ${entrySlug}, ${sql().json(data as any)},
               ${input.publish ? sql().json(data as any) : null}, ${input.publish ? sql()`now()` : null})
       returning *`;
+    if (input.publish) flush(entryChanged(c, row.id));
     return rowToEntry(row, c.slug);
   } catch (e: any) {
     if (e?.code === "23505") throw new HttpError(409, `Another entry already uses the slug "${entrySlug}"`);
@@ -409,6 +424,8 @@ export async function updateEntry(id: string, input: { slug?: string | null; dat
     const [row] = await sql()`
       update cms_entries set data = ${sql().json(data as any)}, slug = ${entrySlug}, updated_at = now()
       where id = ${id} returning *`;
+    // A draft save changes nothing live, but the slug is shared by draft and live (it is the entry's URL).
+    if (entrySlug !== entry.slug && entry.publishedData) flush(entryChanged(c, id));
     return rowToEntry(row, c.slug);
   } catch (e: any) {
     if (e?.code === "23505") throw new HttpError(409, `Another entry already uses the slug "${entrySlug}"`);
@@ -422,6 +439,7 @@ export async function publishEntry(id: string): Promise<EntryRecord> {
   const [row] = await sql()`
     update cms_entries set published_data = data, published_at = coalesce(published_at, now()), updated_at = now()
     where id = ${id} returning *`;
+  flush(entryChanged(c, id));
   return rowToEntry(row, c.slug);
 }
 
@@ -429,23 +447,25 @@ export async function unpublishEntry(id: string): Promise<EntryRecord> {
   const { collection: c } = await getEntry(id);
   const [row] = await sql()`
     update cms_entries set published_data = null, published_at = null, updated_at = now() where id = ${id} returning *`;
+  flush(entryChanged(c, id));
   return rowToEntry(row, c.slug);
 }
 
 export async function deleteEntry(id: string) {
-  await getEntry(id);
+  const { collection: c } = await getEntry(id);
   await sql()`delete from cms_entries where id = ${id}`;
+  flush(entryChanged(c, id));
 }
 
 /** Globals hold exactly one entry, created on first access. */
-export async function getGlobalEntry(slug: string, opts: { includeCode?: boolean } = {}): Promise<{ collection: Collection; entry: EntryRecord }> {
+export async function getGlobalEntry(slug: string, opts: { includeCode?: boolean; sealed?: boolean } = {}): Promise<{ collection: Collection; entry: EntryRecord }> {
   const c = await getCollection(slug, opts);
   if (c.kind !== "global") throw new HttpError(400, `"${slug}" is not a global`);
   let [row] = await sql()`select * from cms_entries where collection_id = ${c.id} limit 1`;
   if (!row) {
     [row] = await sql()`insert into cms_entries (collection_id, data) values (${c.id}, '{}') returning *`;
   }
-  return { collection: c, entry: rowToEntry(row, c.slug) };
+  return { collection: c, entry: rowToEntry(row, c.slug, opts.sealed) };
 }
 
 /* ---------- Public read API (used when rendering) ---------- */
@@ -505,7 +525,7 @@ export async function listPublicPaths(): Promise<SitemapItem[]> {
 
 export async function queryEntries(
   q: { collection: string; filters?: { field: string; op: "eq" | "neq" | "contains"; value: string }[]; sort?: { field: string; dir: "asc" | "desc" }; limit?: number },
-  opts: { draft?: boolean; includeCode?: boolean } = {},
+  opts: { draft?: boolean; includeCode?: boolean; sealed?: boolean } = {},
 ): Promise<Entry[]> {
   let c: Collection;
   try {
@@ -537,10 +557,10 @@ export async function queryEntries(
         : db`${col} ->> ${sortField.field} desc`;
   const limit = Math.min(Math.max(q.limit ?? 10, 1), 100);
   const rows = await db`select * from cms_entries where collection_id = ${c.id} and ${where} order by ${order} limit ${limit}`;
-  return rows.map((r) => toPublicEntry(c, rowToEntry(r, c.slug), !!opts.draft)).filter((e): e is Entry => !!e);
+  return rows.map((r) => toPublicEntry(c, rowToEntry(r, c.slug, opts.sealed), !!opts.draft)).filter((e): e is Entry => !!e);
 }
 
-export async function findEntryById(collectionSlug: string, id: string, opts: { draft?: boolean } = {}): Promise<Entry | null> {
+export async function findEntryById(collectionSlug: string, id: string, opts: { draft?: boolean; sealed?: boolean } = {}): Promise<Entry | null> {
   let c: Collection;
   try {
     c = await getCollection(collectionSlug);
@@ -549,7 +569,7 @@ export async function findEntryById(collectionSlug: string, id: string, opts: { 
   }
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [row] = await sql()`select * from cms_entries where id = ${id} and collection_id = ${c.id}`;
-  return row ? toPublicEntry(c, rowToEntry(row, c.slug), !!opts.draft) : null;
+  return row ? toPublicEntry(c, rowToEntry(row, c.slug, opts.sealed), !!opts.draft) : null;
 }
 
 /* ---------- Code collections ---------- */
