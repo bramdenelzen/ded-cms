@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileIcon, RefreshCw, Trash2 } from "lucide-react";
+import { FileIcon, RefreshCw, Trash2, X } from "lucide-react";
 import { api, type MediaRecord } from "../api";
 import { UploadZone, uploadFile } from "../fields";
 import { Button, FormField, Loading, PageHeader, useAdmin, useLoad } from "../ui";
@@ -24,7 +24,7 @@ export function MediaLibrary() {
       {!data ? (
         <Loading />
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: selected ? "1fr 280px" : "1fr", gap: 24, alignItems: "start" }}>
+        <div className={selected ? "with-aside media-aside" : undefined}>
           <div className="media-grid">
             {data.map((m) => (
               <button key={m.id} className="media-tile" aria-pressed={selected?.id === m.id} onClick={() => pick(m)}>
@@ -37,7 +37,10 @@ export function MediaLibrary() {
             {data.length === 0 && <p className="muted">No files yet.</p>}
           </div>
           {selected && (
-            <aside className="card card-body stack" style={{ position: "sticky", top: 24 }}>
+            <aside className="card card-body stack aside-card" aria-label="File details">
+              <Button variant="ghost" icon size="sm" className="sheet-close" onClick={() => setSelected(null)} aria-label="Close details">
+                <X />
+              </Button>
               {selected.mime.startsWith("image/") && <img src={selected.url} alt={selected.alt} style={{ width: "100%", borderRadius: 6 }} />}
               <div className="small">
                 <strong style={{ wordBreak: "break-all" }}>{selected.filename}</strong>

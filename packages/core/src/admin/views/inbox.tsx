@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Inbox as InboxIcon, MailOpen, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Inbox as InboxIcon, MailOpen, Search, Trash2 } from "lucide-react";
 import { api, type InboxEntry } from "../api";
 import type { CollectionField } from "../../shared/fields";
 import { Button, Empty, Loading, PageHeader, formatDate, useAdmin, useLoad } from "../ui";
@@ -102,7 +102,7 @@ export function InboxView({ slug }: { slug: string }) {
             {!debounced && <p className="small muted">Messages the website receives show up here.</p>}
           </Empty>
         ) : (
-          <div className="inbox">
+          <div className="inbox" data-open={open ? "" : undefined}>
             <div className="inbox-list" role="list">
               {entries.map((e) => (
                 <button
@@ -134,6 +134,7 @@ export function InboxView({ slug }: { slug: string }) {
                   canDelete={canDelete}
                   onUnread={() => markUnread(open)}
                   onDelete={() => remove(open)}
+                  onBack={() => setOpenId(null)}
                 />
               ) : (
                 <Empty icon={<MailOpen />} title="Select a message" />
@@ -160,6 +161,7 @@ function Detail({
   canDelete,
   onUnread,
   onDelete,
+  onBack,
 }: {
   entry: InboxEntry;
   fields: CollectionField[];
@@ -169,10 +171,15 @@ function Detail({
   canDelete: boolean;
   onUnread: () => void;
   onDelete: () => void;
+  onBack: () => void;
 }) {
   return (
     <article>
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+      {/* Narrow screens show the list or one message; this goes back to the list. */}
+      <Button variant="ghost" size="sm" className="inbox-back" onClick={onBack}>
+        <ArrowLeft /> All messages
+      </Button>
+      <div className="row wrap" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <h2 style={{ margin: 0 }}>{title}</h2>
           <div className="small muted">Received {formatDate(entry.createdAt)}</div>
