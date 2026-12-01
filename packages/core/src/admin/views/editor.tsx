@@ -279,6 +279,8 @@ function Editor({ initial }: { initial: PageRecord }) {
     const handler = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
+      // A dialog is open: its keys (Escape, Enter, Backspace) are not editor shortcuts.
+      if (document.querySelector('[aria-modal="true"]')) return;
       if ((e.metaKey || e.ctrlKey) && ["z", "y", "d"].includes(e.key.toLowerCase())) e.preventDefault();
       onKey(e.key, e.metaKey || e.ctrlKey, e.shiftKey);
     };
@@ -586,7 +588,7 @@ function PageSettings({
   bind?: BindOptions;
 }) {
   const seoBind = bind ? { ...bind, tokensOnly: true } : undefined;
-  const { toast, refreshCollections } = useAdmin();
+  const { toast, confirm, refreshCollections } = useAdmin();
   const router = useRouter();
   const [title, setTitle] = useState(page.title);
   const [path, setPath] = useState(page.path ?? "");
@@ -676,7 +678,13 @@ function PageSettings({
           size="sm"
           variant="danger"
           onClick={async () => {
-            if (!window.confirm(`Delete “${page.title}”? This cannot be undone.`)) return;
+            const ok = await confirm({
+              title: `Delete “${page.title}”?`,
+              message: "This cannot be undone.",
+              confirmLabel: page.isLayout ? "Delete layout" : "Delete page",
+              danger: true,
+            });
+            if (!ok) return;
             try {
               await api.del(`pages/${page.id}`);
               router.push(href("pages"));

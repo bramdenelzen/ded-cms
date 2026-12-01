@@ -1,4 +1,4 @@
-import { canvas, expect, test, uid } from "../fixtures";
+import { answerConfirm, canvas, expect, test, uid } from "../fixtures";
 
 /** A real 2×2 PNG, so the browser can decode it and the upload can read its size. */
 const PNG = Buffer.from(
@@ -42,8 +42,8 @@ test("upload an image, describe it, use it on a page and delete it", async ({ pa
   // Delete it from the library.
   await page.goto("/admin/media");
   await page.getByRole("button", { name }).click();
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Delete" }).click();
+  await answerConfirm(page, `Delete “${name}”?`, "Delete file");
   await expect(page.getByRole("button", { name })).toHaveCount(0);
   expect((await page.request.get(src!)).status()).toBe(404);
 });

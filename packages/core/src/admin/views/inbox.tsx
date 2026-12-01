@@ -10,7 +10,7 @@ import { InboxFields, inboxText as text } from "../inbox-kit";
 
 /** Read-only inbox for a code collection with `admin: "inbox"`, e.g. contact form messages. */
 export function InboxView({ slug }: { slug: string }) {
-  const { inboxes, refreshInboxes, user, toast, meta } = useAdmin();
+  const { inboxes, refreshInboxes, user, toast, confirm, meta } = useAdmin();
   const options: InboxOptions = meta.inboxes?.[slug] ?? {};
   const inbox = inboxes.find((i) => i.slug === slug);
   const [q, setQ] = useState("");
@@ -53,7 +53,8 @@ export function InboxView({ slug }: { slug: string }) {
     refreshInboxes().catch(() => {});
   };
   const remove = async (e: InboxEntry) => {
-    if (!window.confirm("Delete this message? This cannot be undone.")) return;
+    const ok = await confirm({ title: "Delete this message?", message: "This cannot be undone.", confirmLabel: "Delete message", danger: true });
+    if (!ok) return;
     try {
       await api.del(`inbox/${slug}/${e.id}`);
       if (data) setData({ entries: data.entries.filter((x) => x.id !== e.id), total: data.total - 1 });

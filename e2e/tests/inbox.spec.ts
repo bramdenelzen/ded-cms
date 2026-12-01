@@ -1,5 +1,5 @@
 import type postgres from "postgres";
-import { expect, test } from "../fixtures";
+import { answerConfirm, expect, test } from "../fixtures";
 
 async function receive(sql: postgres.Sql, slug: string, data: Record<string, unknown>, minutesAgo = 0) {
   const [c] = await sql`select id from cms_collections where slug = ${slug}`;
@@ -49,8 +49,8 @@ test("messages arrive in the inbox, can be read, marked unread, searched and del
 
   // Delete.
   await items.filter({ hasText: "Ann Smith" }).click();
-  page.once("dialog", (d) => d.accept());
   await detail.getByRole("button", { name: "Delete message" }).click();
+  await answerConfirm(page, "Delete this message?", "Delete message");
   await expect(items).toHaveCount(1);
   await expect(page.getByText("1 message", { exact: false })).toBeVisible();
 });

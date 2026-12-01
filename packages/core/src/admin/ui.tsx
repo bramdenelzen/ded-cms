@@ -10,6 +10,7 @@ import {
   use,
   useRef,
   useState,
+  useSyncExternalStore,
   type ButtonHTMLAttributes,
   type ReactNode,
 } from "react";
@@ -30,6 +31,11 @@ export interface AdminCtx {
   inboxes: Inbox[];
   refreshInboxes: () => Promise<void>;
   toast: (message: string, opts?: { error?: boolean; action?: { label: string; run: () => void } }) => void;
+  /**
+   * Ask the marketer to confirm in an in-app dialog (never the browser's `window.confirm`).
+   * Resolves `true` when they confirm and `false` when they cancel, press Escape or click outside.
+   */
+  confirm: (opts: ConfirmOptions) => Promise<boolean>;
 }
 export const Ctx = createContext<AdminCtx | null>(null);
 export function useAdmin(): AdminCtx {
@@ -174,15 +180,19 @@ export function Dialog({
   children,
   footer,
   wide,
+  role = "dialog",
 }: {
   title: ReactNode;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** `alertdialog` for a question that interrupts the marketer, such as a confirmation. */
+  role?: "dialog" | "alertdialog";
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const bodyId = useId();
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const first = ref.current?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])");
@@ -213,18 +223,111 @@ export function Dialog({
   }, [onClose]);
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`dialog${wide ? " wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
+      <div
+        className={`dialog${wide ? " wide" : ""}`}
+        role={role}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={role === "alertdialog" ? bodyId : undefined}
+        ref={ref}
+      >
         <div className="dialog-header">
           <h2 id={titleId}>{title}</h2>
           <Button variant="ghost" icon size="sm" onClick={onClose} aria-label="Close" data-close>
             <X />
           </Button>
         </div>
-        <div className="dialog-body">{children}</div>
+        <div className="dialog-body" id={bodyId}>
+          {children}
+        </div>
         {footer && <div className="dialog-footer">{footer}</div>}
       </div>
     </div>
   );
+}
+
+/* ---------- Confirm ---------- */
+
+export interface ConfirmOptions {
+  /** The question, e.g. `Delete “Home”?`. Also the dialog's accessible name. */
+  title: string;
+  /** What happens if they confirm. */
+  message?: ReactNode;
+  /** Label of the confirm button. Name the action ("Delete page"), not "OK". Default "Confirm". */
+  confirmLabel?: string;
+  /** Default "Cancel". */
+  cancelLabel?: string;
+  /** Style the confirm button as destructive. */
+  danger?: boolean;
+}
+
+type PendingConfirm = ConfirmOptions & { id: number; resolve: (ok: boolean) => void };
+
+/**
+ * The open confirmation, outside React so `confirm()` can be awaited from any handler.
+ * One question at a time: asking a new one answers the open one with `false`.
+ */
+export function createConfirmStore() {
+  let current: PendingConfirm | null = null;
+  let n = 0;
+  const listeners = new Set<() => void>();
+  const emit = () => listeners.forEach((l) => l());
+  return {
+    get: () => current,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    request(opts: ConfirmOptions): Promise<boolean> {
+      current?.resolve(false);
+      return new Promise<boolean>((resolve) => {
+        current = { ...opts, id: ++n, resolve };
+        emit();
+      });
+    },
+    answer(ok: boolean) {
+      const c = current;
+      if (!c) return;
+      current = null;
+      c.resolve(ok);
+      emit();
+    },
+  };
+}
+export type ConfirmStore = ReturnType<typeof createConfirmStore>;
+
+export function ConfirmDialog({ options, onAnswer }: { options: ConfirmOptions; onAnswer: (ok: boolean) => void }) {
+  const cancel = useCallback(() => onAnswer(false), [onAnswer]);
+  return (
+    <Dialog
+      role="alertdialog"
+      title={options.title}
+      onClose={cancel}
+      footer={
+        <>
+          {/* Cancel comes first, so it has the focus when the dialog opens: Enter never destroys by accident. */}
+          <Button onClick={cancel}>{options.cancelLabel ?? "Cancel"}</Button>
+          <Button variant={options.danger ? "danger" : "primary"} onClick={() => onAnswer(true)}>
+            {options.confirmLabel ?? "Confirm"}
+          </Button>
+        </>
+      }
+    >
+      {options.message && <p className="dialog-message">{options.message}</p>}
+    </Dialog>
+  );
+}
+
+/** `confirm()` for the admin context, and the dialog to render once near the root. */
+export function useConfirm() {
+  const [store] = useState(createConfirmStore);
+  const current = useSyncExternalStore(store.subscribe, store.get, () => null);
+  // A question still open when the admin unmounts counts as cancelled, so no caller waits forever.
+  useEffect(() => () => store.answer(false), [store]);
+  const view = current ? <ConfirmDialog key={current.id} options={current} onAnswer={store.answer} /> : null;
+  return { confirm: store.request, view };
 }
 
 /* ---------- Misc ---------- */

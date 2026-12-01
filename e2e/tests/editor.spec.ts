@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { canvas, expect, test, uid } from "../fixtures";
+import { answerConfirm, canvas, expect, test, uid } from "../fixtures";
 
 /** Create a page through the "New page" dialog and land in the editor. */
 async function newPage(page: Page, title: string, path: string) {
@@ -170,8 +170,25 @@ test("discard changes, unpublish and delete a page", async ({ page }) => {
   await expect(banner(page).getByText("Draft", { exact: true })).toBeVisible();
   expect((await page.request.get(path)).status()).toBe(404);
 
-  page.once("dialog", (d) => d.accept());
+  // Deleting asks first, in the admin's own dialog. Cancel (the focused button) and Escape keep the page.
   await page.getByRole("button", { name: "Delete page" }).click();
+  const ask = page.getByRole("alertdialog", { name: "Delete “Lifecycle”?" });
+  await expect(ask).toContainText("This cannot be undone.");
+  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // Focus stays inside the dialog.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete page" })).toBeFocused();
+  await page.getByRole("button", { name: "Delete page" }).click();
+  await answerConfirm(page, "Delete “Lifecycle”?", "Cancel");
+  await expect(page).not.toHaveURL(/\/admin\/pages$/);
+
+  await page.getByRole("button", { name: "Delete page" }).click();
+  await answerConfirm(page, "Delete “Lifecycle”?", "Delete page");
   await expect(page).toHaveURL(/\/admin\/pages$/);
   await expect(page.getByRole("link", { name: "Lifecycle" })).toHaveCount(0);
 });
