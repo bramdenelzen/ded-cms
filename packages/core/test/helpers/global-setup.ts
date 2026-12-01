@@ -2,7 +2,7 @@ import postgres from "postgres";
 
 /** Create the test database if needed and give every run an empty schema. */
 export default async function setup() {
-  const url = new URL(process.env.TEST_DATABASE_URL ?? "postgres://ded:ded@localhost:5432/ded_test");
+  const url = new URL(process.env.TEST_DATABASE_URL ?? "postgres://ded:ded@localhost:5433/ded_test");
   const name = decodeURIComponent(url.pathname.slice(1));
   if (!/_test$/.test(name)) {
     throw new Error(`Refusing to run database tests against "${name}": the name must end in "_test" because it gets wiped.`);

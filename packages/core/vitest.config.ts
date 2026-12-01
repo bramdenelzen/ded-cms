@@ -7,9 +7,9 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
  * Two projects:
  * - unit: pure logic and rendering, no database. Runs anywhere.
  * - db:   server modules against a real Postgres (TEST_DATABASE_URL, default
- *         postgres://ded:ded@localhost:5432/ded_test). The database is wiped, so its name must end in "_test".
+ *         postgres://ded:ded@localhost:5433/ded_test). The database is wiped, so its name must end in "_test".
  */
-const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://ded:ded@localhost:5432/ded_test";
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://ded:ded@localhost:5433/ded_test";
 
 const alias = {
   // "server-only" throws outside a React Server Components bundle; tests run in plain Node.

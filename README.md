@@ -76,13 +76,13 @@ The core package has a Vitest suite in `packages/core/test`, in two projects:
 - `test/db`: the server against a real Postgres: migrations, auth and sessions, collections and the field usage check, pages and routing, template bindings, inboxes, media, the HTTP API (roles, CSRF header, cookies) and the `createCms` facade.
 
 ```bash
-docker compose up -d db    # Postgres on localhost:5432
+docker compose up -d db    # Postgres on localhost:5433
 pnpm test                  # both projects
 pnpm --filter @bramdenelzen/ded-cms test:unit    # unit tests only, no database needed
 pnpm --filter @bramdenelzen/ded-cms test:watch   # re-run on change
 ```
 
-The database tests use `TEST_DATABASE_URL` (default `postgres://ded:ded@localhost:5432/ded_test`). The database is created if missing and **wiped on every run**, so its name must end in `_test`; your dev data in `ded` is never touched. ### Browser end-to-end tests
+The database tests use `TEST_DATABASE_URL` (default `postgres://ded:ded@localhost:5433/ded_test`). The database is created if missing and **wiped on every run**, so its name must end in `_test`; your dev data in `ded` is never touched. ### Browser end-to-end tests
 
 `e2e/` drives the real admin and site in Chromium with Playwright: first-run setup, login and roles, the page editor (add, edit, reorder, undo, publish, SEO, unpublish), collections and fields (including the field-in-use check), entry pages through templates, the site layout and its menu, media uploads and inboxes.
 
@@ -92,7 +92,7 @@ pnpm --filter e2e exec playwright install chromium   # once
 pnpm e2e
 ```
 
-It builds the example app for production and starts it on port 3100 against `E2E_DATABASE_URL` (default `postgres://ded:ded@localhost:5432/ded_e2e`), which is **wiped at the start of every run** and must end in `_e2e`. Locally an app already running on port 3100 is reused (start it against the same database), and `E2E_SKIP_BUILD=1` skips the build. Failed tests keep a trace: `pnpm --filter e2e exec playwright show-trace <path>`.
+It builds the example app for production and starts it on port 3100 against `E2E_DATABASE_URL` (default `postgres://ded:ded@localhost:5433/ded_e2e`), which is **wiped at the start of every run** and must end in `_e2e`. Locally an app already running on port 3100 is reused (start it against the same database), and `E2E_SKIP_BUILD=1` skips the build. Failed tests keep a trace: `pnpm --filter e2e exec playwright show-trace <path>`.
 
 GitHub Actions runs type checks, both test projects and the end-to-end tests on every push and pull request (`.github/workflows/ci.yml`). A failed end-to-end run uploads the Playwright report as an artifact.
 
