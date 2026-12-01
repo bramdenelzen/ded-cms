@@ -158,12 +158,20 @@ export interface InboxOptions {
  * hidden from the admin panel unless `admin: "inbox"`. Use it for data the site logic
  * depends on (form submissions, redirects, feature flags).
  */
+/** Field types whose values are plain strings, so they can be stored encrypted. */
+const ENCRYPTABLE: readonly string[] = ["text", "textarea", "richText"];
+
 export function defineCollection(def: CodeCollectionDefinition): CodeCollectionDefinition {
   if (!/^[a-z][a-z0-9-]*$/.test(def.slug)) {
     throw new Error(`ded-cms: collection slug "${def.slug}" must be kebab-case`);
   }
   if (def.admin === "inbox" && def.kind === "global") {
     throw new Error(`ded-cms: collection "${def.slug}" is a global and can't be an inbox`);
+  }
+  for (const [key, f] of Object.entries(def.fields)) {
+    if (f.encrypted && !ENCRYPTABLE.includes(f.type)) {
+      throw new Error(`ded-cms: field "${def.slug}.${key}" can't be encrypted: only ${ENCRYPTABLE.join(", ")} fields can`);
+    }
   }
   if (def.inbox) {
     if (def.admin !== "inbox") {

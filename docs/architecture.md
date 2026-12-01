@@ -123,6 +123,7 @@ Limits: the default Next.js cache lives on each server's disk, and `revalidateTa
 - Session cookies are `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS.
 - Media is served with a sandboxing `Content-Security-Policy` so uploaded SVGs can't run scripts.
 - Rich text is Markdown rendered without raw HTML. The admin edits it in a formatted editor (TipTap with `@tiptap/markdown`) that reads and writes Markdown, so storage and rendering do not depend on the editor. Saving re-serializes the Markdown, which may normalize syntax (e.g. `*` bullets become `-`); the rendered result is the same.
+- Code collection fields marked `encrypted` are stored as `{ "$enc": "v1.<key id>.<iv>.<tag>.<ciphertext>" }` (AES-256-GCM, `server/encryption.ts`). The collection slug and field key are the associated data, so a value moved to another field doesn't decrypt. Values are decrypted when rows are read (`rowToEntry`, the inbox list), and left out of search, filters and sorting. The live-site data cache (`cache.ts`) stores them still encrypted and decrypts after the read, because Next.js may keep that cache on disk.
 - Not yet done: login rate limiting, password reset by email, audit log.
 
 ## Known limits of v1

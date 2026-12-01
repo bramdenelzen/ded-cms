@@ -302,6 +302,28 @@ Entry data comes from strangers (form input). Render it as text; never use `dang
 
 The inbox is the notification: the CMS doesn't send email. If a client wants an email per submission, send it from the app's own route handler or Server Action next to `cms.createEntry` (Resend, SMTP…).
 
+### Encrypted fields
+
+Mark a text, textarea or richText field of a code collection `encrypted: true` for data that shouldn't sit readable in the database, such as bank account numbers:
+
+```ts
+fields: {
+  name: { type: "text", required: true },
+  iban: { type: "text", required: true, encrypted: true },
+}
+```
+
+Set `CMS_ENCRYPTION_KEY` to 32 random bytes (`openssl rand -base64 32`). The app refuses to start without it once a field is encrypted. Core encrypts the value with AES-256-GCM in `cms.createEntry` and decrypts it on every read, so `cms.find`, the inbox and the detail view get plain text; Postgres, dumps and backups only hold ciphertext.
+
+What it does and doesn't protect, so you can explain it to a client:
+
+- It protects against a leaked database or backup. It does not protect against someone who has the app server (the key is in its environment) or an admin account (the inbox shows the value).
+- Encrypted fields can't be searched, filtered or sorted: inbox search and `cms.find` filters skip them. Don't encrypt a field you need to look things up by.
+- **Losing the key loses the data.** Store it in a password manager as well as the hosting environment.
+- To rotate, move the old key to `CMS_ENCRYPTION_OLD_KEYS` (comma separated) and set a new `CMS_ENCRYPTION_KEY`. New values use the new key; old values stay readable but aren't re-encrypted.
+- Turning `encrypted` on only affects new entries; turning it off keeps existing values readable.
+- Marketer collections can't use it: the key would be the developer's to manage.
+
 ## Reading marketer data in server code
 
 ```ts

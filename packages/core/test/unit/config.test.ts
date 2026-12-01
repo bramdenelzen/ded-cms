@@ -28,6 +28,13 @@ describe("defineComponent", () => {
 describe("defineCollection", () => {
   const fields = { name: { type: "text" as const }, message: { type: "textarea" as const } };
 
+  it("allows encryption on text-like fields only", () => {
+    expect(() => defineCollection({ slug: "m", name: "M", fields: { iban: { type: "text", encrypted: true } } })).not.toThrow();
+    expect(() => defineCollection({ slug: "m", name: "M", fields: { age: { type: "number", encrypted: true } } })).toThrow(
+      /"m.age" can't be encrypted/,
+    );
+  });
+
   it("accepts a valid inbox", () => {
     const def = { slug: "leads", name: "Leads", fields, admin: "inbox" as const, inbox: { title: "name", preview: "message" } };
     expect(defineCollection(def)).toBe(def);

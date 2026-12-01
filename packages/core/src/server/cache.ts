@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import type { CollectionQueryValue, Entry } from "../shared/fields";
 import * as cols from "./collections";
+import { openData } from "./encryption";
 import { liveEntries, liveEntryData } from "./images";
 import * as media from "./media";
 import * as pages from "./pages";
@@ -15,6 +16,9 @@ import { flushCount, routeTags, tags } from "./tags";
  * one, which would fold a component's data into its page and lose the per-component entries.
  *
  * Results pass through JSON, so they must be plain data (no Dates, no class instances).
+ *
+ * Entries are cached with encrypted fields still encrypted (`sealed`) and decrypted after the
+ * read, because Next.js may keep the cache on disk: plain text there would undo the encryption.
  */
 
 /** Data reads used to resolve component props. The live site passes `liveReader`, drafts `directReader`. */
@@ -89,31 +93,32 @@ export function getCollection(slug: string, opts: { includeCode?: boolean } = {}
  */
 export async function queryEntries(q: CollectionQueryValue, opts: { includeCode?: boolean } = {}): Promise<Entry[]> {
   const slug = q?.collection ?? "";
-  const entries = await cached("query", [q, !!opts.includeCode], [tags.collection(slug), tags.schema(slug)], () =>
-    cols.queryEntries(q, { includeCode: opts.includeCode }),
+  const sealed = await cached("query", [q, !!opts.includeCode], [tags.collection(slug), tags.schema(slug)], () =>
+    cols.queryEntries(q, { includeCode: opts.includeCode, sealed: true }),
   );
+  const entries = sealed.map((e) => ({ ...e, data: openData(slug, e.data) }));
   return entries.length ? liveEntries(entries, (await getCollection(slug, { includeCode: true }))?.fields, getMedia) : entries;
 }
 
 export async function findEntryById(collection: string, id: string): Promise<Entry | null> {
   const entry = await cached("entry", [collection, id], [tags.entry(id), tags.collection(collection), tags.schema(collection)], () =>
-    cols.findEntryById(collection, id),
+    cols.findEntryById(collection, id, { sealed: true }),
   );
   if (!entry) return null;
-  return { ...entry, data: await liveEntryData(entry.data, (await getCollection(collection))?.fields, getMedia) };
+  return { ...entry, data: await liveEntryData(openData(collection, entry.data), (await getCollection(collection))?.fields, getMedia) };
 }
 
 /** A global's published data (code globals included). */
 export async function getGlobal(slug: string): Promise<Record<string, unknown> | null> {
   const data = await cached("global", [slug], [tags.collection(slug), tags.schema(slug)], async () => {
     try {
-      const { entry } = await cols.getGlobalEntry(slug, { includeCode: true });
+      const { entry } = await cols.getGlobalEntry(slug, { includeCode: true, sealed: true });
       return entry.publishedData ?? null;
     } catch {
       return null;
     }
   });
-  return data && liveEntryData(data, (await getCollection(slug, { includeCode: true }))?.fields, getMedia);
+  return data && liveEntryData(openData(slug, data), (await getCollection(slug, { includeCode: true }))?.fields, getMedia);
 }
 
 /** A media item, or null once it is deleted. Cleared when it is edited, replaced or deleted. */

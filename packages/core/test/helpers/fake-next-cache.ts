@@ -56,6 +56,8 @@ export function createFakeNextCache() {
     options,
     /** How many results are stored. */
     size: () => store.size,
+    /** Every stored result as the JSON that would be written to the cache. */
+    bodies: () => [...store.values()].map((e) => e.body),
     /** Forget what was recorded (not what is cached). */
     reset() {
       misses.length = 0;

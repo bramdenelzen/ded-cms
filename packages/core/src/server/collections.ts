@@ -4,6 +4,7 @@ import { COLLECTION_FIELD_TYPES, type CollectionField, type Entry } from "../sha
 import type { CodeCollectionDefinition, Node, PageContent } from "../shared/config";
 import { titleCase } from "../shared/fields";
 import { walk } from "../shared/tree";
+import { assertEncryptionKey, encryptedKeys, openData, sealData } from "./encryption";
 import { collectionChanged, entryChanged, flush } from "./tags";
 
 export interface Collection {
@@ -51,7 +52,13 @@ function rowToCollection(r: any): Collection {
   };
 }
 
-function rowToEntry(r: any): EntryRecord {
+/**
+ * `collection` is the collection's slug: encrypted values are bound to it and decrypted here.
+ * `sealed` keeps them encrypted, for reads that are cached (see `cache.ts`): the cache then holds
+ * ciphertext only, and the caller decrypts with `openData` after reading from it.
+ */
+function rowToEntry(r: any, collection: string, sealed = false): EntryRecord {
+  const open = <T extends Record<string, unknown> | null>(d: T) => (sealed ? d : openData(collection, d));
   const status =
     r.published_data == null
       ? "draft"
@@ -62,8 +69,8 @@ function rowToEntry(r: any): EntryRecord {
     id: r.id,
     collectionId: r.collection_id,
     slug: r.slug,
-    data: r.data,
-    publishedData: r.published_data,
+    data: open(r.data),
+    publishedData: open(r.published_data),
     publishedAt: r.published_at?.toISOString?.() ?? r.published_at ?? null,
     updatedAt: r.updated_at?.toISOString?.() ?? r.updated_at,
     status,
@@ -110,7 +117,7 @@ export async function createCollection(input: {
 }): Promise<Collection> {
   if (!SLUG_RE.test(input.slug)) throw new HttpError(400, "Slug must be lowercase letters, numbers and dashes");
   if (!input.name?.trim()) throw new HttpError(400, "Name is required");
-  const fields = (input.fields ?? [{ key: "title", label: "Title", type: "text", required: true }]).map(validateField);
+  const fields = (input.fields ?? [{ key: "title", label: "Title", type: "text", required: true }]).map((f) => validateField(f));
   try {
     await sql()`
       insert into cms_collections (slug, name, kind, fields, title_field)
@@ -163,7 +170,8 @@ export async function deleteCollection(slug: string) {
 
 /* ---------- Fields ---------- */
 
-function validateField(f: CollectionField): CollectionField {
+/** `code`: the field comes from cms.config.ts, where `encrypted` is allowed. */
+function validateField(f: CollectionField, opts: { code?: boolean } = {}): CollectionField {
   if (!f || typeof f !== "object") throw new HttpError(400, "Invalid field");
   if (!KEY_RE.test(f.key ?? "")) throw new HttpError(400, `Field key "${f.key}" must start with a letter and use only letters, numbers and _`);
   if (!COLLECTION_FIELD_TYPES.includes(f.type)) throw new HttpError(400, `Unknown field type "${f.type}"`);
@@ -177,6 +185,7 @@ function validateField(f: CollectionField): CollectionField {
     options: f.type === "select" ? f.options : undefined,
     collection: f.type === "entry" ? f.collection : undefined,
     archived: f.archived || undefined,
+    encrypted: (opts.code && f.encrypted) || undefined,
   };
 }
 
@@ -364,12 +373,15 @@ export async function listEntries(
   const c = await getCollection(slug, { includeCode: opts.includeCode });
   const db = sql();
   const q = opts.q?.trim();
-  const where = q ? db`and (e.data::text ilike ${"%" + q + "%"} or e.slug ilike ${"%" + q + "%"})` : db``;
+  // Encrypted fields hold ciphertext, so they are left out of the search.
+  const where = q
+    ? db`and ((e.data - ${encryptedKeys(c.fields)}::text[])::text ilike ${"%" + q + "%"} or e.slug ilike ${"%" + q + "%"})`
+    : db``;
   const rows = await db`
     select * from cms_entries e where e.collection_id = ${c.id} ${where}
     order by e.created_at desc limit ${opts.limit ?? 50} offset ${opts.offset ?? 0}`;
   const [t] = await db<{ n: number }[]>`select count(*)::int as n from cms_entries e where e.collection_id = ${c.id} ${where}`;
-  return { collection: c, entries: rows.map(rowToEntry), total: t.n };
+  return { collection: c, entries: rows.map((r) => rowToEntry(r, c.slug)), total: t.n };
 }
 
 export async function getEntry(id: string): Promise<{ collection: Collection; entry: EntryRecord }> {
@@ -378,7 +390,7 @@ export async function getEntry(id: string): Promise<{ collection: Collection; en
   if (!row) throw new HttpError(404, "Entry not found");
   const [c] = await sql()`select slug, source from cms_collections where id = ${row.collection_id}`;
   if (c.source === "code") throw new HttpError(404, "Entry not found");
-  return { collection: await getCollection(c.slug), entry: rowToEntry(row) };
+  return { collection: await getCollection(c.slug), entry: rowToEntry(row, c.slug) };
 }
 
 export async function createEntry(
@@ -387,8 +399,9 @@ export async function createEntry(
   opts: { includeCode?: boolean } = {},
 ): Promise<EntryRecord> {
   const c = await getCollection(slug, opts);
-  const data = validateEntryData(c, input.data ?? {}, !!input.publish);
-  const entrySlug = c.kind === "global" ? null : normalizeSlug(input.slug ?? (c.titleField ? data[c.titleField] : null));
+  const plain = validateEntryData(c, input.data ?? {}, !!input.publish);
+  const entrySlug = c.kind === "global" ? null : normalizeSlug(input.slug ?? (c.titleField ? plain[c.titleField] : null));
+  const data = sealData(c.slug, c.fields, plain);
   try {
     const [row] = await sql()`
       insert into cms_entries (collection_id, slug, data, published_data, published_at)
@@ -396,7 +409,7 @@ export async function createEntry(
               ${input.publish ? sql().json(data as any) : null}, ${input.publish ? sql()`now()` : null})
       returning *`;
     if (input.publish) flush(entryChanged(c, row.id));
-    return rowToEntry(row);
+    return rowToEntry(row, c.slug);
   } catch (e: any) {
     if (e?.code === "23505") throw new HttpError(409, `Another entry already uses the slug "${entrySlug}"`);
     throw e;
@@ -405,7 +418,7 @@ export async function createEntry(
 
 export async function updateEntry(id: string, input: { slug?: string | null; data?: Record<string, unknown> }): Promise<EntryRecord> {
   const { collection: c, entry } = await getEntry(id);
-  const data = input.data ? validateEntryData(c, { ...entry.data, ...input.data }, false) : entry.data;
+  const data = sealData(c.slug, c.fields, input.data ? validateEntryData(c, { ...entry.data, ...input.data }, false) : entry.data);
   const entrySlug = input.slug === undefined ? entry.slug : normalizeSlug(input.slug);
   try {
     const [row] = await sql()`
@@ -413,7 +426,7 @@ export async function updateEntry(id: string, input: { slug?: string | null; dat
       where id = ${id} returning *`;
     // A draft save changes nothing live, but the slug is shared by draft and live (it is the entry's URL).
     if (entrySlug !== entry.slug && entry.publishedData) flush(entryChanged(c, id));
-    return rowToEntry(row);
+    return rowToEntry(row, c.slug);
   } catch (e: any) {
     if (e?.code === "23505") throw new HttpError(409, `Another entry already uses the slug "${entrySlug}"`);
     throw e;
@@ -427,7 +440,7 @@ export async function publishEntry(id: string): Promise<EntryRecord> {
     update cms_entries set published_data = data, published_at = coalesce(published_at, now()), updated_at = now()
     where id = ${id} returning *`;
   flush(entryChanged(c, id));
-  return rowToEntry(row);
+  return rowToEntry(row, c.slug);
 }
 
 export async function unpublishEntry(id: string): Promise<EntryRecord> {
@@ -435,7 +448,7 @@ export async function unpublishEntry(id: string): Promise<EntryRecord> {
   const [row] = await sql()`
     update cms_entries set published_data = null, published_at = null, updated_at = now() where id = ${id} returning *`;
   flush(entryChanged(c, id));
-  return rowToEntry(row);
+  return rowToEntry(row, c.slug);
 }
 
 export async function deleteEntry(id: string) {
@@ -445,14 +458,14 @@ export async function deleteEntry(id: string) {
 }
 
 /** Globals hold exactly one entry, created on first access. */
-export async function getGlobalEntry(slug: string, opts: { includeCode?: boolean } = {}): Promise<{ collection: Collection; entry: EntryRecord }> {
+export async function getGlobalEntry(slug: string, opts: { includeCode?: boolean; sealed?: boolean } = {}): Promise<{ collection: Collection; entry: EntryRecord }> {
   const c = await getCollection(slug, opts);
   if (c.kind !== "global") throw new HttpError(400, `"${slug}" is not a global`);
   let [row] = await sql()`select * from cms_entries where collection_id = ${c.id} limit 1`;
   if (!row) {
     [row] = await sql()`insert into cms_entries (collection_id, data) values (${c.id}, '{}') returning *`;
   }
-  return { collection: c, entry: rowToEntry(row) };
+  return { collection: c, entry: rowToEntry(row, c.slug, opts.sealed) };
 }
 
 /* ---------- Public read API (used when rendering) ---------- */
@@ -512,7 +525,7 @@ export async function listPublicPaths(): Promise<SitemapItem[]> {
 
 export async function queryEntries(
   q: { collection: string; filters?: { field: string; op: "eq" | "neq" | "contains"; value: string }[]; sort?: { field: string; dir: "asc" | "desc" }; limit?: number },
-  opts: { draft?: boolean; includeCode?: boolean } = {},
+  opts: { draft?: boolean; includeCode?: boolean; sealed?: boolean } = {},
 ): Promise<Entry[]> {
   let c: Collection;
   try {
@@ -522,7 +535,8 @@ export async function queryEntries(
   }
   const db = sql();
   const col = opts.draft ? db`data` : db`published_data`;
-  const valid = new Set(c.fields.map((f) => f.key));
+  // Encrypted fields hold ciphertext: they can't be filtered or sorted on.
+  const valid = new Set(c.fields.filter((f) => !f.encrypted).map((f) => f.key));
   const conds = [opts.draft ? db`true` : db`published_data is not null`];
   for (const f of q.filters ?? []) {
     if (!valid.has(f.field)) continue;
@@ -543,10 +557,10 @@ export async function queryEntries(
         : db`${col} ->> ${sortField.field} desc`;
   const limit = Math.min(Math.max(q.limit ?? 10, 1), 100);
   const rows = await db`select * from cms_entries where collection_id = ${c.id} and ${where} order by ${order} limit ${limit}`;
-  return rows.map(rowToEntry).map((e) => toPublicEntry(c, e, !!opts.draft)).filter((e): e is Entry => !!e);
+  return rows.map((r) => toPublicEntry(c, rowToEntry(r, c.slug, opts.sealed), !!opts.draft)).filter((e): e is Entry => !!e);
 }
 
-export async function findEntryById(collectionSlug: string, id: string, opts: { draft?: boolean } = {}): Promise<Entry | null> {
+export async function findEntryById(collectionSlug: string, id: string, opts: { draft?: boolean; sealed?: boolean } = {}): Promise<Entry | null> {
   let c: Collection;
   try {
     c = await getCollection(collectionSlug);
@@ -555,7 +569,7 @@ export async function findEntryById(collectionSlug: string, id: string, opts: { 
   }
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [row] = await sql()`select * from cms_entries where id = ${id} and collection_id = ${c.id}`;
-  return row ? toPublicEntry(c, rowToEntry(row), !!opts.draft) : null;
+  return row ? toPublicEntry(c, rowToEntry(row, c.slug, opts.sealed), !!opts.draft) : null;
 }
 
 /* ---------- Code collections ---------- */
@@ -564,8 +578,9 @@ export async function findEntryById(collectionSlug: string, id: string, opts: { 
 export async function syncCodeCollections(defs: CodeCollectionDefinition[]) {
   for (const d of defs) {
     const fields: CollectionField[] = Object.entries(d.fields).map(([key, f]) =>
-      validateField({ ...f, key, label: f.label ?? titleCase(key) } as CollectionField),
+      validateField({ ...f, key, label: f.label ?? titleCase(key) } as CollectionField, { code: true }),
     );
+    if (fields.some((f) => f.encrypted)) assertEncryptionKey(d.slug);
     const [existing] = await sql()`select id, source from cms_collections where slug = ${d.slug}`;
     if (existing && existing.source !== "code") {
       console.warn(`ded-cms: code collection "${d.slug}" clashes with a marketer collection; skipped`);

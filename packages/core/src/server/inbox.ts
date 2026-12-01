@@ -1,6 +1,7 @@
 import { sql } from "./db";
 import { HttpError } from "./auth";
 import type { CollectionField } from "../shared/fields";
+import { encryptedKeys, openData } from "./encryption";
 import { entryChanged, flush } from "./tags";
 
 /**
@@ -37,16 +38,21 @@ export async function listInboxes(): Promise<Inbox[]> {
   return rows.map((r: any) => ({ slug: r.slug, name: r.name, fields: r.fields, total: r.total, unread: r.unread }));
 }
 
-async function inboxId(slug: string): Promise<string> {
-  const [c] = await sql()`select id from cms_collections where slug = ${slug} and source = 'code' and admin_view = 'inbox'`;
+async function inboxCollection(slug: string): Promise<{ id: string; fields: CollectionField[] }> {
+  const [c] = await sql()`select id, fields from cms_collections where slug = ${slug} and source = 'code' and admin_view = 'inbox'`;
   if (!c) throw new HttpError(404, "Inbox not found");
-  return c.id;
+  return { id: c.id, fields: c.fields };
+}
+
+async function inboxId(slug: string): Promise<string> {
+  return (await inboxCollection(slug)).id;
 }
 
 export async function listInboxEntries(slug: string, opts: { q?: string; limit?: number; offset?: number } = {}) {
-  const id = await inboxId(slug);
+  const { id, fields } = await inboxCollection(slug);
   const db = sql();
-  const where = opts.q ? db`and e.data::text ilike ${"%" + opts.q + "%"}` : db``;
+  // Encrypted fields hold ciphertext, so they are left out of the search.
+  const where = opts.q ? db`and (e.data - ${encryptedKeys(fields)}::text[])::text ilike ${"%" + opts.q + "%"}` : db``;
   const limit = Math.min(Math.max(opts.limit ?? 100, 1), 500);
   const rows = await db`
     select e.id, e.data, e.created_at, e.read_at from cms_entries e
@@ -54,7 +60,7 @@ export async function listInboxEntries(slug: string, opts: { q?: string; limit?:
     order by e.created_at desc limit ${limit} offset ${opts.offset ?? 0}`;
   const [t] = await db<{ n: number }[]>`select count(*)::int as n from cms_entries e where e.collection_id = ${id} ${where}`;
   return {
-    entries: rows.map((r: any): InboxEntry => ({ id: r.id, data: r.data, createdAt: iso(r.created_at)!, readAt: iso(r.read_at) })),
+    entries: rows.map((r: any): InboxEntry => ({ id: r.id, data: openData(slug, r.data), createdAt: iso(r.created_at)!, readAt: iso(r.read_at) })),
     total: t.n,
   };
 }
