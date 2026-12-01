@@ -2,7 +2,7 @@
 
 import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Settings, Users as UsersIcon } from "lucide-react";
+import { Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Menu, Settings, Users as UsersIcon, X } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
 import { api, type Collection, type Inbox, type User } from "./api";
 import { BASE, Button, Ctx, FormField, Link, Loading, href, useConfirm, useToasts, type AdminCtx } from "./ui";
@@ -144,12 +144,42 @@ function Shell({ children }: { children: ReactNode }) {
   const current = (to: string) => (pathname === href(to) || pathname.startsWith(href(to) + "/") ? "page" : undefined);
   const lists = collections.filter((c) => c.kind === "collection");
   const globals = collections.filter((c) => c.kind === "global");
+  const unread = inboxes.reduce((n, i) => n + i.unread, 0);
+  // On narrow screens the sidebar is a drawer behind the menu button (see `.shell` in admin.css).
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => setNavOpen(false), [pathname]);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [navOpen]);
+  const brand = (
+    <>
+      {meta.admin.logo ? <img src={adminLogo(meta.admin)} alt="" /> : null}
+      <span>{meta.admin.name}</span>
+    </>
+  );
   return (
-    <div className="shell">
-      <nav className="sidebar" aria-label="Main">
+    <div className="shell" data-nav-open={navOpen || undefined}>
+      <header className="topbar">
+        <Button variant="ghost" icon onClick={() => setNavOpen(true)} aria-label="Open menu" aria-expanded={navOpen} aria-controls="cms-sidebar">
+          <Menu />
+        </Button>
+        <div className="brand">{brand}</div>
+        {unread > 0 && (
+          <span className="nav-count" aria-label={`${unread} unread`}>
+            {unread}
+          </span>
+        )}
+      </header>
+      <div className="nav-backdrop" aria-hidden onClick={() => setNavOpen(false)} />
+      <nav className="sidebar" id="cms-sidebar" aria-label="Main">
         <div className="brand">
-          {meta.admin.logo ? <img src={adminLogo(meta.admin)} alt="" /> : null}
-          <span>{meta.admin.name}</span>
+          {brand}
+          <Button variant="ghost" icon className="nav-close" onClick={() => setNavOpen(false)} aria-label="Close menu">
+            <X />
+          </Button>
         </div>
         <Link to="pages" className="nav-link" aria-current={current("pages") ?? (pathname === BASE ? "page" : undefined)}>
           <FileText /> Pages

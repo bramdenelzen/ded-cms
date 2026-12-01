@@ -10,13 +10,16 @@ import {
   Copy,
   ExternalLink,
   Laptop,
+  Layers as LayersIcon,
   Monitor,
   Redo2,
   Search,
+  SlidersHorizontal,
   Smartphone,
   Tablet,
   Trash2,
   Undo2,
+  X,
 } from "lucide-react";
 import { LAYOUT_OUTLET, type ComponentMeta, type Node, type PageContent, type SeoData } from "../../shared/config";
 import { defaultProps, type ImageValue } from "../../shared/fields";
@@ -37,6 +40,22 @@ import { Button, FormField, Loading, StatusBadge, Switch, href, useAdmin, useLoa
 
 type Device = "desktop" | "laptop" | "tablet" | "mobile";
 const WIDTHS: Record<Device, string> = { desktop: "100%", laptop: "1280px", tablet: "768px", mobile: "390px" };
+
+/** Below this width the editor shows only the canvas; the side panels open as drawers. Matches admin.css. */
+const NARROW_EDITOR = "(max-width: 1099px)";
+
+/** Whether the media query matches, kept up to date. False during server rendering. */
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    setMatches(mq.matches);
+    const on = () => setMatches(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return matches;
+}
 
 export function PageEditor({ id }: { id: string }) {
   const { data: page, error } = useLoad(`pages/${id}`, () => api.get<PageRecord>(`pages/${id}`));
@@ -67,6 +86,23 @@ function Editor({ initial }: { initial: PageRecord }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<"add" | "layers">("add");
   const [device, setDevice] = useState<Device>("desktop");
+  // Narrow screens: which side panel is open as a drawer over the canvas.
+  const narrow = useMedia(NARROW_EDITOR);
+  const [drawer, setDrawer] = useState<"left" | "right" | null>(null);
+  useEffect(() => {
+    if (!narrow) setDrawer(null);
+  }, [narrow]);
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector('[aria-modal="true"]')) return;
+      // Before the editor's own Escape (deselect): the first Escape only closes the drawer.
+      e.stopImmediatePropagation();
+      setDrawer(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [drawer]);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [resolved, setResolved] = useState<Record<string, Record<string, unknown>>>({});
   const [ready, setReady] = useState(false);
@@ -205,6 +241,8 @@ function Editor({ initial }: { initial: PageRecord }) {
       const node = createNode(type);
       setNodes(insertNode(nodes, node, target));
       setSelectedId(node.id);
+      // On a narrow screen the gallery covers the canvas: close it so the new component shows.
+      setDrawer(null);
     },
     [readOnly, selectedId, nodes, canPlace, toast, createNode, setNodes],
   );
@@ -260,6 +298,8 @@ function Editor({ initial }: { initial: PageRecord }) {
       if (msg.type === "ded:ready") setReady(true);
       else if (msg.type === "ded:select") {
         setSelectedId(msg.id);
+        // Narrow screens: tapping a component opens its settings.
+        if (msg.id && narrow) setDrawer("right");
       } else if (msg.type === "ded:drop") {
         if (msg.item.kind === "new") addComponent(msg.item.component, msg.to);
         else {
@@ -269,11 +309,15 @@ function Editor({ initial }: { initial: PageRecord }) {
           if (problem) return toast(problem, { error: true });
           setNodes(moveNode(nodes, msg.item.id, msg.to));
         }
-      } else if (msg.type === "ded:key") onKey(msg.key, msg.meta, msg.shift);
+      } else if (msg.type === "ded:key") {
+        // Keys pressed in the canvas: as in the admin document, Escape first closes an open drawer.
+        if (msg.key === "Escape" && drawer) setDrawer(null);
+        else onKey(msg.key, msg.meta, msg.shift);
+      }
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [addComponent, nodes, canPlace, toast, setNodes, onKey]);
+  }, [addComponent, nodes, canPlace, toast, setNodes, onKey, narrow, drawer]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -311,24 +355,26 @@ function Editor({ initial }: { initial: PageRecord }) {
   const liveUrl = page.isLayout ? "/" : page.path ?? (templateCollection?.basePath && sampleEntries.find((e) => e.id === sampleId)?.slug ? `${templateCollection.basePath}/${sampleEntries.find((e) => e.id === sampleId)!.slug}` : null);
 
   return (
-    <div className="editor">
+    <div className="editor" data-drawer={drawer ?? undefined}>
       <header className="editor-top">
         <Button variant="ghost" icon onClick={() => router.push(href("pages"))} aria-label="Back to pages">
           <ArrowLeft />
         </Button>
-        <div style={{ minWidth: 0 }}>
+        <div className="editor-title">
           <div className="title">{page.title}</div>
           <div className="xs muted">{page.isLayout ? "Around every page" : page.path ?? `Template for ${templateCollection?.name ?? "collection"}`}</div>
         </div>
         <StatusBadge status={saving === "saving" ? "changed" : page.status} />
-        <span className="xs muted" aria-live="polite">
+        <span className="xs muted editor-status" aria-live="polite">
           {saving === "saving" ? "Saving…" : saving === "saved" ? "Draft saved" : saving === "error" ? "Not saved" : ""}
         </span>
         <span className="spacer" />
+        {/* Phones: the tools below go to a second row */}
+        <span className="editor-break" aria-hidden />
         {templateCollection && (
-          <label className="row small">
-            Preview with
-            <select className="select" style={{ width: 200 }} value={sampleId ?? ""} onChange={(e) => setSampleId(e.target.value || null)}>
+          <label className="row small editor-sample">
+            <span className="editor-sample-label">Preview with</span>
+            <select className="select" aria-label="Preview with" value={sampleId ?? ""} onChange={(e) => setSampleId(e.target.value || null)}>
               {sampleEntries.length === 0 && <option value="">No entries yet</option>}
               {sampleEntries.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -359,10 +405,34 @@ function Editor({ initial }: { initial: PageRecord }) {
           <Redo2 />
         </Button>
         {liveUrl && page.published && (
-          <a className="btn btn-ghost" href={liveUrl} target="_blank" rel="noreferrer">
-            <ExternalLink /> View live
+          <a className="btn btn-ghost editor-live" href={liveUrl} target="_blank" rel="noreferrer" aria-label="View live" title="View live">
+            <ExternalLink /> <span className="btn-label">View live</span>
           </a>
         )}
+        <Button
+          variant="ghost"
+          icon
+          className="editor-drawer-toggle"
+          aria-label="Components and layers"
+          title="Components and layers"
+          aria-expanded={drawer === "left"}
+          aria-controls="editor-left"
+          onClick={() => setDrawer(drawer === "left" ? null : "left")}
+        >
+          <LayersIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          icon
+          className="editor-drawer-toggle"
+          aria-label="Settings"
+          title={selected ? "Component settings" : "Page settings"}
+          aria-expanded={drawer === "right"}
+          aria-controls="editor-right"
+          onClick={() => setDrawer(drawer === "right" ? null : "right")}
+        >
+          <SlidersHorizontal />
+        </Button>
         {!readOnly && (
           <Button variant="primary" onClick={publish} disabled={publishing || page.status === "published"}>
             {publishing ? "Publishing…" : page.status === "published" ? "Published" : "Publish"}
@@ -370,7 +440,8 @@ function Editor({ initial }: { initial: PageRecord }) {
         )}
       </header>
       <div className="editor-body">
-        <aside className="panel left" aria-label="Components">
+        <div className="editor-backdrop" aria-hidden onClick={() => setDrawer(null)} />
+        <aside className="panel left" id="editor-left" aria-label="Components">
           <div className="panel-tabs" role="tablist">
             <button className="panel-tab" role="tab" aria-selected={leftTab === "add"} onClick={() => setLeftTab("add")}>
               Add
@@ -378,6 +449,9 @@ function Editor({ initial }: { initial: PageRecord }) {
             <button className="panel-tab" role="tab" aria-selected={leftTab === "layers"} onClick={() => setLeftTab("layers")}>
               Layers
             </button>
+            <Button variant="ghost" icon size="sm" className="drawer-close" onClick={() => setDrawer(null)} aria-label="Close panel">
+              <X />
+            </Button>
           </div>
           {leftTab === "add" ? (
             <Gallery components={meta.components} onAdd={(t) => addComponent(t)} disabled={readOnly} />
@@ -403,7 +477,13 @@ function Editor({ initial }: { initial: PageRecord }) {
         <div className="canvas">
           <iframe ref={frame} src="/cms-preview" title="Page preview" style={{ width: WIDTHS[device] }} />
         </div>
-        <aside className="panel right" aria-label="Properties">
+        <aside className="panel right" id="editor-right" aria-label="Properties">
+          <div className="drawer-bar">
+            <strong className="small">{selected ? "Component" : page.isLayout ? "Site layout" : "Page settings"}</strong>
+            <Button variant="ghost" icon size="sm" onClick={() => setDrawer(null)} aria-label="Close panel">
+              <X />
+            </Button>
+          </div>
           {selected && selectedMeta ? (
             <>
               <div className="card-header" style={{ padding: "10px 12px" }}>

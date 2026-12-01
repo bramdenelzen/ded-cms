@@ -148,8 +148,9 @@ body.ded {
 /* ---------- Layout ---------- */
 .shell {
   display: grid;
-  grid-template-columns: 232px 1fr;
+  grid-template-columns: 232px minmax(0, 1fr);
   height: 100vh;
+  height: 100dvh;
 }
 .sidebar {
   border-right: 1px solid var(--cms-color-border);
@@ -236,6 +237,7 @@ body.ded {
 }
 .main {
   overflow-y: auto;
+  min-width: 0;
 }
 .page {
   max-width: 1040px;
@@ -247,9 +249,16 @@ body.ded {
 }
 .page-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--cms-space-4);
+}
+.page-header > div:first-child {
+  min-width: 0;
+}
+.page-header .row {
+  flex-wrap: wrap;
 }
 .page-header .crumbs {
   font-size: var(--cms-font-size-sm);
@@ -272,8 +281,25 @@ body.ded {
   flex-direction: column;
   gap: var(--cms-space-4);
 }
+.row.wrap {
+  flex-wrap: wrap;
+}
 .spacer {
   flex: 1;
+}
+/* A main column with a narrower card beside it (entry form + publish box, media grid + details) */
+.with-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: var(--cms-space-6);
+  align-items: start;
+}
+.with-aside.media-aside {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+.aside-card {
+  position: sticky;
+  top: var(--cms-space-6);
 }
 
 /* ---------- Surfaces ---------- */
@@ -631,6 +657,9 @@ body.ded {
 }
 
 /* ---------- Tables ---------- */
+.card:has(> .table) {
+  overflow-x: auto;
+}
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -830,16 +859,24 @@ body.ded {
 /* ---------- Editor ---------- */
 .editor {
   display: grid;
-  grid-template-rows: 52px 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
+  height: 100dvh;
 }
 .editor-top {
   display: flex;
   align-items: center;
   gap: var(--cms-space-2);
+  min-height: 52px;
   padding: 0 var(--cms-space-3);
   border-bottom: 1px solid var(--cms-color-border);
   background: var(--cms-color-surface);
+}
+.editor-title {
+  min-width: 0;
+}
+.editor-sample .select {
+  width: 200px;
 }
 .editor-top .title {
   font-weight: 600;
@@ -848,8 +885,9 @@ body.ded {
   white-space: nowrap;
 }
 .editor-body {
+  position: relative;
   display: grid;
-  grid-template-columns: 280px 1fr 320px;
+  grid-template-columns: 280px minmax(0, 1fr) 320px;
   min-height: 0;
 }
 .panel {
@@ -1318,12 +1356,362 @@ body.ded {
   overflow-x: auto;
   white-space: pre;
 }
-@media (max-width: 860px) {
+
+/* ---------- Small screens ----------
+ * Breakpoints (media queries can't read variables, so they are repeated here and in the editor):
+ * - 1099px: the page editor shows only the canvas; its side panels open as drawers.
+ * - 899px:  the sidebar becomes a drawer behind a menu button in a top bar (tablet portrait).
+ * - 760px:  side-by-side cards stack; the inbox shows the list or one message.
+ * - 600px:  phone spacing, full-width toasts and dialogs.
+ * Controls that only exist for small screens are hidden by default.
+ */
+.topbar,
+.nav-backdrop,
+.nav-close,
+.editor-drawer-toggle,
+.editor-backdrop,
+.drawer-close,
+.drawer-bar,
+.inbox-back,
+.sheet-close,
+.editor-break {
+  display: none;
+}
+
+@media (max-width: 1099px) {
+  .editor-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editor-drawer-toggle {
+    display: inline-flex;
+  }
+  .editor-body > .panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 20;
+    width: min(360px, 100%);
+    box-shadow: var(--cms-shadow-lg);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+  .editor-body > .panel.left {
+    left: 0;
+    transform: translateX(-100%);
+  }
+  .editor-body > .panel.right {
+    right: 0;
+    transform: translateX(100%);
+  }
+  .editor[data-drawer="left"] .panel.left,
+  .editor[data-drawer="right"] .panel.right {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+  }
+  .editor-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    background: var(--cms-color-backdrop);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .editor[data-drawer] .editor-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .drawer-close {
+    display: inline-flex;
+    align-self: center;
+    flex: none;
+  }
+  .drawer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cms-space-2);
+    padding: var(--cms-space-2) var(--cms-space-2) var(--cms-space-2) var(--cms-space-3);
+    border-bottom: 1px solid var(--cms-color-border);
+  }
+  .editor-sample .select {
+    width: 160px;
+  }
+}
+
+@media (max-width: 899px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: var(--cms-space-2);
+    min-height: 52px;
+    padding: 0 var(--cms-space-3) 0 var(--cms-space-2);
+    border-bottom: 1px solid var(--cms-color-border);
+    background: var(--cms-color-surface);
+  }
+  .topbar .brand {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    font-size: var(--cms-font-size-base);
+  }
+  .topbar .brand span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 45;
+    width: min(288px, 85vw);
+    border-right: 0;
+    box-shadow: var(--cms-shadow-lg);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+  .shell[data-nav-open] .sidebar {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.2s ease;
+  }
+  .sidebar .brand {
+    padding-right: 0;
+  }
+  .nav-close {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    background: var(--cms-color-backdrop);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .shell[data-nav-open] .nav-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* Finger-sized navigation targets */
+  .nav-link {
+    padding: 10px var(--cms-space-2);
+  }
+  .page {
+    padding: var(--cms-space-6) var(--cms-space-4) var(--cms-space-12);
+    gap: var(--cms-space-4);
+  }
+}
+
+@media (max-width: 760px) {
+  .with-aside,
+  .with-aside.media-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aside-card {
+    position: static;
+  }
+  /* Media details: a sheet over the bottom of the screen, so it shows wherever the grid is scrolled */
+  .media-aside .aside-card {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    max-height: 75dvh;
+    overflow-y: auto;
+    border-radius: calc(var(--cms-radius) + 4px) calc(var(--cms-radius) + 4px) 0 0;
+    box-shadow: var(--cms-shadow-lg);
+  }
+  .media-aside .aside-card img {
+    max-height: 30dvh;
+    object-fit: contain;
+  }
+  .sheet-close {
+    display: inline-flex;
+    align-self: flex-end;
+    margin: calc(var(--cms-space-2) * -1) calc(var(--cms-space-2) * -1) 0 0;
+  }
+  .media-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: var(--cms-space-2);
+  }
+  /* Inbox: the list, or one message with a way back */
   .inbox {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
   }
   .inbox-list {
     border-right: 0;
-    max-height: 320px;
+    max-height: none;
+  }
+  .inbox-list .inbox-item:last-child {
+    border-bottom: 0;
+  }
+  .inbox[data-open] .inbox-list,
+  .inbox:not([data-open]) .inbox-detail {
+    display: none;
+  }
+  .inbox-detail {
+    padding: var(--cms-space-4);
+  }
+  .inbox-back {
+    display: inline-flex;
+    margin: 0 0 var(--cms-space-3) calc(var(--cms-space-2) * -1);
+  }
+  .inbox-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cms-space-1);
+  }
+  .inbox-field dd {
+    margin-bottom: var(--cms-space-2);
+  }
+  .schema-field {
+    flex-wrap: wrap;
+    padding: var(--cms-space-3);
+  }
+  .card-header {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 700px) {
+  /* Editor top bar: two rows; the canvas already is a phone, so no preview width switch */
+  .editor-top {
+    flex-wrap: wrap;
+    row-gap: var(--cms-space-1);
+    padding: var(--cms-space-1) var(--cms-space-2);
+  }
+  /* First row: back, title, status. The tools wrap to a second row, Publish on the right. */
+  .editor-title {
+    flex: 1 1 0;
+  }
+  .editor-break {
+    display: block;
+    flex-basis: 100%;
+    height: 0;
+  }
+  .editor-title > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .editor-top > .btn-primary {
+    margin-left: auto;
+  }
+  .editor-top .spacer,
+  .editor-top .seg,
+  .editor-status,
+  .editor-sample-label,
+  .editor-live .btn-label {
+    display: none;
+  }
+  .editor-live {
+    width: 34px;
+    padding: 0;
+  }
+  .editor-sample {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .editor-sample .select {
+    width: 100%;
+  }
+  .canvas {
+    padding: 0;
+  }
+  .canvas iframe {
+    /* overrides the preview width set inline by the (hidden) width switch */
+    width: 100% !important;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding: var(--cms-space-4) var(--cms-space-3) var(--cms-space-12);
+  }
+  .ded h1 {
+    font-size: var(--cms-font-size-xl);
+  }
+  .card-body {
+    padding: var(--cms-space-4);
+  }
+  .card-header {
+    padding: var(--cms-space-3) var(--cms-space-4);
+  }
+  .table th,
+  .table td {
+    padding-left: var(--cms-space-3);
+    padding-right: var(--cms-space-3);
+  }
+  /* Keep the title column readable; the card scrolls sideways for the rest */
+  .table th:first-child,
+  .table td:first-child {
+    min-width: 160px;
+  }
+  .table td {
+    overflow-wrap: anywhere;
+  }
+  .dialog-backdrop {
+    padding: var(--cms-space-4) var(--cms-space-2);
+  }
+  .dialog {
+    max-height: calc(100dvh - var(--cms-space-8));
+  }
+  .dialog-header,
+  .dialog-footer {
+    padding: var(--cms-space-3) var(--cms-space-4);
+  }
+  .dialog-body {
+    padding: var(--cms-space-4);
+  }
+  .dialog-footer {
+    flex-wrap: wrap;
+  }
+  .toasts {
+    left: var(--cms-space-2);
+    right: var(--cms-space-2);
+    bottom: var(--cms-space-2);
+  }
+  .toast {
+    min-width: 0;
+    max-width: none;
+  }
+  .auth {
+    padding: var(--cms-space-4);
+  }
+}
+
+/* Touch screens: 16px text in fields, so iOS doesn't zoom in on focus */
+@media (pointer: coarse) {
+  .input,
+  .select,
+  .textarea,
+  .md-source {
+    font-size: var(--cms-font-size-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .nav-backdrop,
+  .editor-body > .panel,
+  .editor-backdrop {
+    transition: none !important;
   }
 }

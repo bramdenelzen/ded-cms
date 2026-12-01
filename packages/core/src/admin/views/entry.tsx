@@ -98,7 +98,7 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
   const liveUrl = current?.publishedData && c.basePath && c.templatePublished && current.slug ? `${c.basePath}/${current.slug}` : null;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 260px", gap: 24, alignItems: "start" }}>
+    <div className="with-aside">
       <fieldset className="card card-body stack" disabled={readOnly} style={{ margin: 0 }}>
         {fields.map((f) => (
           <FieldInput
@@ -119,7 +119,7 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
           </p>
         )}
       </fieldset>
-      <aside className="card card-body stack" style={{ position: "sticky", top: 24 }}>
+      <aside className="card card-body stack aside-card">
         {current && (
           <div className="row">
             <StatusBadge status={dirty ? "changed" : current.status} />
