@@ -39,7 +39,16 @@ import { FieldInput, type BindOptions } from "../fields";
 import { Button, FormField, Loading, StatusBadge, Switch, href, useAdmin, useLoad } from "../ui";
 
 type Device = "desktop" | "laptop" | "tablet" | "mobile";
-const WIDTHS: Record<Device, string> = { desktop: "100%", laptop: "1280px", tablet: "768px", mobile: "390px" };
+/**
+ * The preview's real viewport width per device. The site inside the iframe always lays out at this
+ * width (so its media queries match a real device); when the canvas is narrower, the iframe is
+ * scaled down to fit instead of being squeezed.
+ */
+const WIDTHS: Record<Device, number> = { desktop: 1440, laptop: 1280, tablet: 768, mobile: 390 };
+/** The preview frame's border (see .canvas-frame in admin.css), left out of the space to scale into. */
+const FRAME_BORDER = 2;
+/** At or below this width the canvas is the phone itself: no width switch, no scaling. Matches admin.css. */
+const PHONE_EDITOR = "(max-width: 700px)";
 
 /** Below this width the editor shows only the canvas; the side panels open as drawers. Matches admin.css. */
 const NARROW_EDITOR = "(max-width: 1099px)";
@@ -107,6 +116,23 @@ function Editor({ initial }: { initial: PageRecord }) {
   const [resolved, setResolved] = useState<Record<string, Record<string, unknown>>>({});
   const [ready, setReady] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+
+  /* ----- fit the preview's device width into the canvas ----- */
+  const canvasEl = useRef<HTMLDivElement>(null);
+  const [canvasBox, setCanvasBox] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = canvasEl.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      setCanvasBox({ w: Math.max(0, width - FRAME_BORDER), h: Math.max(400, height) - FRAME_BORDER });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const phone = useMedia(PHONE_EDITOR);
+  const deviceWidth = WIDTHS[device];
+  const scale = phone || !canvasBox || canvasBox.w <= 0 ? 1 : Math.min(1, canvasBox.w / deviceWidth);
 
   /* ----- template pages: preview with a sample entry, allow binding to its fields ----- */
   const templateCollection: Collection | undefined = page.templateForSlug
@@ -193,6 +219,9 @@ function Editor({ initial }: { initial: PageRecord }) {
     const css = getComputedStyle(document.documentElement);
     send({ type: "ded:theme", vars: Object.fromEntries(CANVAS_TOKENS.map((t) => [t, css.getPropertyValue(t).trim()])) });
   }, [ready, send]);
+  useEffect(() => {
+    if (ready) send({ type: "ded:zoom", scale });
+  }, [ready, scale, send]);
   useEffect(() => {
     if (ready) send({ type: "ded:tree", nodes, resolved, selectedId });
   }, [ready, nodes, resolved, selectedId, send]);
@@ -393,11 +422,16 @@ function Editor({ initial }: { initial: PageRecord }) {
               ["mobile", Smartphone],
             ] as const
           ).map(([d, Icon]) => (
-            <button key={d} aria-pressed={device === d} aria-label={d} title={d} onClick={() => setDevice(d)}>
+            <button key={d} aria-pressed={device === d} aria-label={d} title={`${d} (${WIDTHS[d]}px)`} onClick={() => setDevice(d)}>
               <Icon />
             </button>
           ))}
         </div>
+        {scale < 1 && (
+          <span className="small muted editor-zoom" title={`Shown at ${Math.round(scale * 100)}% to fit a ${deviceWidth}px wide ${device} screen`}>
+            {Math.round(scale * 100)}%
+          </span>
+        )}
         <Button variant="ghost" icon onClick={undo} disabled={!hist.past.length || readOnly} aria-label="Undo" title="Undo (Ctrl/Cmd+Z)">
           <Undo2 />
         </Button>
@@ -474,8 +508,23 @@ function Editor({ initial }: { initial: PageRecord }) {
             </div>
           )}
         </aside>
-        <div className="canvas">
-          <iframe ref={frame} src="/cms-preview" title="Page preview" style={{ width: WIDTHS[device] }} />
+        <div className="canvas" ref={canvasEl}>
+          <div className="canvas-frame" style={phone ? undefined : { width: deviceWidth * scale }}>
+            <iframe
+              ref={frame}
+              src="/cms-preview"
+              title="Page preview"
+              style={
+                phone
+                  ? undefined
+                  : {
+                      width: deviceWidth,
+                      height: canvasBox ? canvasBox.h / scale : "100%",
+                      transform: scale < 1 ? `scale(${scale})` : undefined,
+                    }
+              }
+            />
+          </div>
         </div>
         <aside className="panel right" id="editor-right" aria-label="Properties">
           <div className="drawer-bar">
