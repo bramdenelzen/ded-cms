@@ -2,7 +2,7 @@
 
 import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Menu, Settings, Users as UsersIcon, X } from "lucide-react";
+import { Activity, Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Menu, Settings, Users as UsersIcon, X } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
 import { api, type Collection, type Inbox, type User } from "./api";
 import { BASE, Button, Ctx, FormField, Link, Loading, href, useConfirm, useToasts, type AdminCtx } from "./ui";
@@ -14,6 +14,7 @@ import { EntryEdit } from "./views/entry";
 import { MediaLibrary } from "./views/media";
 import { UsersView, AccountView } from "./views/users";
 import { InboxView } from "./views/inbox";
+import { HealthView } from "./views/health";
 
 /** Set by `AdminProvider`, so `AdminRoot` knows the layout already holds the shell. */
 const InProvider = createContext(false);
@@ -132,6 +133,7 @@ function AdminView({ path }: { path: string[] }) {
   if (section === "inbox" && a) return <InboxView slug={a} />;
   if (section === "media") return <MediaLibrary />;
   if (section === "users") return <UsersView />;
+  if (section === "health") return <HealthView />;
   if (section === "account") return <AccountView />;
   return <PagesList />;
 }
@@ -217,6 +219,11 @@ function Shell({ children }: { children: ReactNode }) {
           {user.role === "admin" && (
             <Link to="users" className="nav-link" aria-current={current("users")}>
               <UsersIcon /> Users
+            </Link>
+          )}
+          {user.role === "admin" && (
+            <Link to="health" className="nav-link" aria-current={current("health")}>
+              <Activity /> Content health
             </Link>
           )}
           <Link to="account" className="nav-link" aria-current={current("account")}>

@@ -8,13 +8,15 @@ import type { CmsConfig, ComponentMeta } from "../shared/config";
 import { toAdminMeta, toComponentMeta } from "../shared/config";
 import type { CollectionQueryValue, Entry } from "../shared/fields";
 import { interpolate } from "../shared/fields";
-import { ensureMigrated } from "./db";
+import { MIGRATION_LOCK, ensureMigrated, sql } from "./db";
+import { pendingIds, runPending } from "./content-migrations";
+import { contentHealth, describeHealth } from "./content-health";
 import { createHandler } from "./handler";
 import * as cols from "./collections";
 import * as pages from "./pages";
 import { liveImage } from "./images";
 import * as cached from "./cache";
-import { fingerprint } from "./tags";
+import { fingerprint, flush, tags } from "./tags";
 import { mergeResolved, resolveProps } from "./resolve";
 import { RenderNodes } from "../render";
 import { AdminRoot } from "../admin";
@@ -53,11 +55,45 @@ export async function siteOrigin(siteUrl?: string): Promise<string> {
  */
 export function createCms(config: CmsConfig) {
   const components = new Map<string, ComponentMeta>(config.components.map((c) => [c.name, toComponentMeta(c)]));
-  const g = globalThis as unknown as { __dedSynced?: Promise<void> };
-  // A deploy that changes code collections must not read schemas cached by the previous one.
+  const g = globalThis as unknown as { __dedSynced?: Promise<void>; __dedMigrationCheck?: Promise<void>; __dedMigrationKey?: string };
+  const migrationIds = Object.keys(config.migrations ?? {}).sort();
+  // A deploy that changes code collections, or migrated content, must not read data cached by the previous one.
   cached.setCacheOptions({
-    generation: fingerprint(JSON.stringify(config.collections ?? [])),
+    generation: fingerprint(JSON.stringify(config.collections ?? []) + "|" + migrationIds.join(",")),
   });
+
+  /**
+   * Content migrations run in the build (`ded-cms migrate`), never on a production request. In
+   * `next dev` they run here, so developers don't have to, and content the code no longer knows is
+   * logged. In production a skipped migration is logged as an error; admins see it in Content health.
+   */
+  async function checkMigrations() {
+    if (process.env.NODE_ENV === "development") {
+      const list = migrationIds.map((id) => ({ id, migration: config.migrations![id] }));
+      const runs = await sql().begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(${MIGRATION_LOCK})`;
+        return runPending(tx, list, (line) => console.log(line));
+      });
+      if (runs.length) {
+        console.log(`ded-cms: applied ${runs.length} content migration(s)`);
+        flush([tags.all()]);
+      }
+      const problems = describeHealth(await contentHealth(config));
+      if (problems.length) {
+        console.warn(
+          `ded-cms: stored content the code doesn't know (add a migration, or see Content health in the admin):\n  - ${problems.join("\n  - ")}`,
+        );
+      }
+    } else if (migrationIds.length) {
+      const pending = await pendingIds(sql(), migrationIds);
+      if (pending.length) {
+        console.error(
+          `ded-cms: ${pending.length} content migration(s) have not run on this database: ${pending.join(", ")}. ` +
+            "Add `ded-cms migrate` to the build (\"build\": \"next build && ded-cms migrate\").",
+        );
+      }
+    }
+  }
 
   async function ready() {
     await ensureMigrated();
@@ -66,6 +102,14 @@ export function createCms(config: CmsConfig) {
       throw e;
     });
     await g.__dedSynced;
+    // Hot reloads keep globalThis: check again when the list of migrations changed.
+    if (g.__dedMigrationKey !== migrationIds.join(",")) g.__dedMigrationCheck = undefined;
+    g.__dedMigrationKey = migrationIds.join(",");
+    g.__dedMigrationCheck ??= checkMigrations().catch((e) => {
+      g.__dedMigrationCheck = undefined;
+      throw e;
+    });
+    await g.__dedMigrationCheck;
   }
 
   function slugToPath(slug: string[] | undefined): string {

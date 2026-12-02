@@ -7,6 +7,8 @@ describe("migrations", () => {
       select table_name from information_schema.tables where table_schema = 'public' order by table_name`;
     expect(tables.map((t) => t.table_name)).toEqual([
       "cms_collections",
+      "cms_content_migration_rows",
+      "cms_content_migrations",
       "cms_entries",
       "cms_media",
       "cms_migrations",
@@ -15,7 +17,7 @@ describe("migrations", () => {
       "cms_users",
     ]);
     const done = await sql()<{ id: number }[]>`select id from cms_migrations order by id`;
-    expect(done.map((r) => r.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(done.map((r) => r.id)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it("is a no-op when run again, also from a fresh process state", async () => {
@@ -23,7 +25,7 @@ describe("migrations", () => {
     await ensureMigrated();
     await Promise.all([ensureMigrated(), ensureMigrated()]);
     const [r] = await sql()<{ n: number }[]>`select count(*)::int as n from cms_migrations`;
-    expect(r.n).toBe(5);
+    expect(r.n).toBe(6);
   });
 
   it("allows only one site layout page", async () => {

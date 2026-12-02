@@ -31,7 +31,12 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
   webServer: {
-    command: process.env.E2E_SKIP_BUILD ? "pnpm --filter example start" : "pnpm --filter example build && pnpm --filter example start",
+    // Only `next build`, not the app's `build` script: that ends with `ded-cms migrate`, and the web
+    // server starts before global setup has created the database. The core's tables are created on
+    // the first request instead; the CLI has its own tests in packages/core.
+    command: process.env.E2E_SKIP_BUILD
+      ? "pnpm --filter example start"
+      : "pnpm --filter example exec next build && pnpm --filter example start",
     cwd: "..",
     // A static page, so the readiness check doesn't run migrations before global setup wipes the database.
     url: `${BASE_URL}/cms-preview`,

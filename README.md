@@ -62,7 +62,8 @@ pnpm seed
 | Command | Does |
 | --- | --- |
 | `pnpm dev` | Example app in development mode |
-| `pnpm build` / `pnpm start` | Production build and server |
+| `pnpm build` / `pnpm start` | Production build (`next build && ded-cms migrate`, needs `DATABASE_URL`) and server |
+| `pnpm --filter example ded-cms migration:new <name>` | New content migration file (see "Changing a component after launch" in `packages/core/AGENTS.md`) |
 | `pnpm typecheck` | Type-check every package |
 | `pnpm test` | Run the core test suite (needs Postgres, see below) |
 | `pnpm e2e` | Browser end-to-end tests of the example app (needs Postgres) |
@@ -73,7 +74,7 @@ pnpm seed
 The core package has a Vitest suite in `packages/core/test`, in two projects:
 
 - `test/unit`: pure logic and rendering (fields, config, page tree, `RenderNodes`, `RichText`, inbox kit). No database.
-- `test/db`: the server against a real Postgres: migrations, auth and sessions, collections and the field usage check, pages and routing, template bindings, inboxes, media, the HTTP API (roles, CSRF header, cookies) and the `createCms` facade.
+- `test/db`: the server against a real Postgres: migrations (core tables and content migrations, the `ded-cms` CLI), auth and sessions, collections and the field usage check, pages and routing, template bindings, inboxes, media, the HTTP API (roles, CSRF header, cookies) and the `createCms` facade.
 
 ```bash
 docker compose up -d db    # Postgres on localhost:5433

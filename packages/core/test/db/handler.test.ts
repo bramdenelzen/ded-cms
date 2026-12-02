@@ -219,7 +219,7 @@ describe("content API", () => {
     expect(t.json.templateForSlug).toBe("posts");
     const page = await call("POST", "pages", { cookie, body: { path: "/", title: "Home" } });
     const draft = { nodes: [{ id: "a", type: "post-list", props: { posts: { collection: "posts" } } }], seo: {} };
-    expect((await call("PATCH", `pages/${page.json.id}`, { cookie, body: { draft } })).json.draft).toEqual(draft);
+    expect((await call("PATCH", `pages/${page.json.id}`, { cookie, body: { draft } })).json.draft).toEqual({ ...draft, v: 0 });
     expect((await call("POST", `pages/${page.json.id}/publish`, { cookie })).json.status).toBe("published");
     expect((await call("POST", `pages/${page.json.id}/revert`, { cookie })).json.status).toBe("published");
     expect((await call("POST", `pages/${page.json.id}/unpublish`, { cookie })).json.status).toBe("draft");
@@ -347,5 +347,18 @@ describe("media API", () => {
     const form = new FormData();
     form.set("file", "not a file");
     expect((await call("POST", "media", { cookie, raw: form })).json).toEqual({ error: "No file uploaded" });
+  });
+});
+
+describe("content health API", () => {
+  it("is for admins and reports unknown content and applied migrations", async () => {
+    const editor = await login("editor");
+    expect((await call("GET", "health", { cookie: editor.cookie })).status).toBe(403);
+    const { cookie } = await login("admin");
+    const page = await call("POST", "pages", { cookie, body: { path: "/", title: "Home" } });
+    await call("PATCH", `pages/${page.json.id}`, { cookie, body: { draft: { nodes: [{ id: "a", type: "gone", props: {} }], seo: {} } } });
+    const { status, json } = await call("GET", "health", { cookie });
+    expect(status).toBe(200);
+    expect(json).toMatchObject({ ok: false, unknownComponents: [{ component: "gone", instances: 1 }], applied: [], pendingMigrations: [] });
   });
 });

@@ -183,6 +183,7 @@ function Editor({ initial }: { initial: PageRecord }) {
 
   /* ----- autosave the draft ----- */
   const lastSaved = useRef(JSON.stringify(initial.draft));
+  const migratedNotice = useRef(false);
   useEffect(() => {
     if (readOnly || JSON.stringify(content) === lastSaved.current) return;
     setSaving("saving");
@@ -192,6 +193,14 @@ function Editor({ initial }: { initial: PageRecord }) {
         lastSaved.current = JSON.stringify(content);
         setPage(saved);
         setSaving("saved");
+        // A deploy migrated the site's content while this editor was open: the server brought this
+        // save up to date, but the canvas still shows the old shape until a reload.
+        if (typeof content.v === "number" && saved.draft.v !== content.v && !migratedNotice.current) {
+          migratedNotice.current = true;
+          toast("The site was updated while this page was open. Your changes are saved; reload the page to keep editing.", {
+            action: { label: "Reload", run: () => window.location.reload() },
+          });
+        }
       } catch (e: any) {
         setSaving("error");
         toast(e.message, { error: true });

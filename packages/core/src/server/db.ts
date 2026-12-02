@@ -116,21 +116,62 @@ const MIGRATIONS: { id: number; name: string; sql: string }[] = [
     // Where the file is stored (null: on local disk, named by id) and, for Vercel Blob, its public URL.
     sql: `alter table cms_media add column storage_key text, add column file_url text;`,
   },
+  {
+    id: 6,
+    name: "content migrations",
+    // Applied content migrations (developer files in the app's migrations/ folder), in order, and
+    // the old value of every row they changed, for `ded-cms migrate:revert`.
+    sql: `
+      create table cms_content_migrations (
+        seq serial primary key,
+        id text not null unique,
+        description text not null default '',
+        hash text,
+        pages integer not null default 0,
+        entries integer not null default 0,
+        applied_at timestamptz not null default now()
+      );
+      create table cms_content_migration_rows (
+        migration_seq integer not null references cms_content_migrations(seq) on delete cascade,
+        tbl text not null check (tbl in ('cms_pages', 'cms_entries')),
+        row_id uuid not null,
+        col text not null check (col in ('draft', 'published', 'data', 'published_data')),
+        before jsonb,
+        after_md5 text,
+        primary key (migration_seq, tbl, row_id, col)
+      );
+    `,
+  },
 ];
 
-/** Runs pending migrations once per process. Safe with several app instances (advisory lock). */
+/** Held while any migration runs, by the app and by `ded-cms migrate`, so runs never overlap. */
+export const MIGRATION_LOCK = 727274;
+
+/** Apply the core's pending table changes inside a transaction that already holds `MIGRATION_LOCK`. */
+export async function applySchemaMigrations(tx: postgres.TransactionSql<{}>): Promise<string[]> {
+  await tx`create table if not exists cms_migrations (id integer primary key, name text not null, applied_at timestamptz not null default now())`;
+  const done = new Set((await tx<{ id: number }[]>`select id from cms_migrations`).map((r) => r.id));
+  const applied: string[] = [];
+  for (const m of MIGRATIONS) {
+    if (done.has(m.id)) continue;
+    await tx.unsafe(m.sql);
+    await tx`insert into cms_migrations (id, name) values (${m.id}, ${m.name})`;
+    applied.push(`${m.id} ${m.name}`);
+  }
+  return applied;
+}
+
+/**
+ * Runs the core's pending table changes once per process. Safe with several app instances
+ * (advisory lock). `ded-cms migrate` normally applies them in the build already; this is the
+ * fallback for apps that don't run it. Content migrations never run here (see content-migrations.ts).
+ */
 export function ensureMigrated(): Promise<void> {
   g.__dedMigrated ??= (async () => {
     const db = sql();
     await db.begin(async (tx) => {
-      await tx`select pg_advisory_xact_lock(727274)`;
-      await tx`create table if not exists cms_migrations (id integer primary key, name text not null, applied_at timestamptz not null default now())`;
-      const done = new Set((await tx<{ id: number }[]>`select id from cms_migrations`).map((r) => r.id));
-      for (const m of MIGRATIONS) {
-        if (done.has(m.id)) continue;
-        await tx.unsafe(m.sql);
-        await tx`insert into cms_migrations (id, name) values (${m.id}, ${m.name})`;
-      }
+      await tx`select pg_advisory_xact_lock(${MIGRATION_LOCK})`;
+      await applySchemaMigrations(tx);
     });
   })().catch((err) => {
     g.__dedMigrated = undefined;

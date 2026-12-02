@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from "react";
 import type { ColorToken } from "./theme";
 import type { FieldMap, InferFields, CollectionField, Field } from "./fields";
 import { fieldLabel, titleCase } from "./fields";
+import type { MigrationMap } from "../migrations";
 
 /* ---------- Page tree ---------- */
 
@@ -31,6 +32,11 @@ export const LAYOUT_OUTLET = "$content";
 export interface PageContent {
   nodes: Node[];
   seo: SeoData;
+  /**
+   * Admin only, never stored: the content version (last applied content migration) the editor
+   * loaded. Sent back on save so a save from before a deploy can be migrated.
+   */
+  v?: number;
 }
 
 /* ---------- Components ---------- */
@@ -53,7 +59,7 @@ export interface ComponentExample<P> {
 export type ComponentProps<F extends FieldMap, S extends string = never> = InferFields<F> & Record<S, ReactNode>;
 
 export interface ComponentDefinition<F extends FieldMap = FieldMap, S extends string = string> {
-  /** Unique, stable identifier. Stored in page data: never rename it after launch. */
+  /** Unique, stable identifier. Stored in page data: rename it only with a migration (`m.renameComponent`). */
   name: string;
   label?: string;
   /** Groups the component in the gallery, e.g. "Hero", "Content", "Blog". */
@@ -224,6 +230,12 @@ export interface CmsConfig {
   admin?: AdminConfig;
   /** Public base URL of the site, used for absolute links in SEO tags. */
   siteUrl?: string;
+  /**
+   * Content migrations: `import { migrations } from "./migrations"` (the folder's generated
+   * index). `ded-cms migrate` runs them in the build; the app uses the list to update a page that a
+   * marketer saves from an editor opened before the deploy, and to warn when one didn't run.
+   */
+  migrations?: MigrationMap;
 }
 
 export function defineConfig(config: CmsConfig): CmsConfig {
@@ -231,6 +243,11 @@ export function defineConfig(config: CmsConfig): CmsConfig {
   for (const c of config.components) {
     if (seen.has(c.name)) throw new Error(`ded-cms: duplicate component name "${c.name}"`);
     seen.add(c.name);
+  }
+  for (const [id, m] of Object.entries(config.migrations ?? {})) {
+    if (!/^\d{8}-\d{6}-[a-z0-9][a-z0-9-]*$/.test(id) || (m as { __dedMigration?: unknown })?.__dedMigration !== true) {
+      throw new Error(`ded-cms: migrations["${id}"] is not a migration made with defineMigration in migrations/<timestamp>-<name>.ts`);
+    }
   }
   return config;
 }

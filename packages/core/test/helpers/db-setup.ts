@@ -7,7 +7,7 @@ beforeAll(async () => {
 
 /** Every test starts with empty tables (the schema and migrations stay). */
 beforeEach(async () => {
-  await sql()`truncate cms_users, cms_sessions, cms_collections, cms_entries, cms_pages, cms_media restart identity cascade`;
+  await sql()`truncate cms_users, cms_sessions, cms_collections, cms_entries, cms_pages, cms_media, cms_content_migrations restart identity cascade`;
 });
 
 afterAll(async () => {
