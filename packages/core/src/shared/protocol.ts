@@ -11,7 +11,12 @@ export type ToPreview =
     }
   | { type: "ded:select"; id: string | null }
   /** Admin design tokens the canvas overlay uses, read from the admin document (see CANVAS_TOKENS). */
-  | { type: "ded:theme"; vars: Record<string, string> };
+  | { type: "ded:theme"; vars: Record<string, string> }
+  /**
+   * How much the editor scales the preview down to fit its canvas (1 = not scaled). The overlay
+   * grows its outlines and labels by 1/scale so they keep their on-screen size.
+   */
+  | { type: "ded:zoom"; scale: number };
 
 /** Messages from the preview iframe to the editor. */
 export type FromPreview =

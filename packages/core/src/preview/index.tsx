@@ -105,6 +105,9 @@ function EditCanvas({ components }: { components: Map<string, AnyComponent> }) {
         for (const [name, value] of Object.entries(e.data.vars)) {
           if (name.startsWith("--cms-")) document.documentElement.style.setProperty(name, value);
         }
+      } else if (e.data.type === "ded:zoom") {
+        const scale = e.data.scale > 0 ? e.data.scale : 1;
+        document.documentElement.style.setProperty(CHROME_SCALE, String(1 / scale));
       } else if (e.data.type === "ded:select") {
         setSelectedId(e.data.id);
         nodeEl(e.data.id)?.firstElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -317,16 +320,16 @@ function Chrome({
               style={{
                 position: "fixed",
                 left: selBox.left,
-                top: Math.max(0, selBox.top - 24),
-                height: 24,
-                padding: "0 8px",
+                top: `max(0px, ${selBox.top}px - ${px(24)})`,
+                height: px(24),
+                padding: `0 ${px(8)}`,
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
+                gap: px(6),
                 background: ACCENT,
                 color: "var(--cms-color-selection-foreground)",
-                font: "500 12px/1 var(--cms-font-sans)",
-                borderRadius: "4px 4px 0 0",
+                font: `500 ${px(12)}/1 var(--cms-font-sans)`,
+                borderRadius: `${px(4)} ${px(4)} 0 0`,
                 cursor: "grab",
                 pointerEvents: "auto",
                 userSelect: "none",
@@ -342,11 +345,11 @@ function Chrome({
             style={{
               position: "fixed",
               left: drop.line.x,
-              top: drop.line.y - 2,
+              top: `calc(${drop.line.y}px - ${px(2)})`,
               width: drop.line.w,
-              height: 4,
+              height: px(4),
               background: ACCENT,
-              borderRadius: 2,
+              borderRadius: px(2),
             }}
           />
         )}
@@ -365,22 +368,29 @@ function Outline({ box, dashed, fill }: { box: DOMRect; dashed?: boolean; fill?:
         top: box.top,
         width: box.width,
         height: box.height,
-        outline: `2px ${dashed ? "dashed" : "solid"} ${ACCENT}`,
-        outlineOffset: -1,
+        outline: `${px(2)} ${dashed ? "dashed" : "solid"} ${ACCENT}`,
+        outlineOffset: `calc(${px(1)} * -1)`,
         background: fill ? "color-mix(in srgb, var(--cms-color-selection) 8%, transparent)" : undefined,
       }}
     />
   );
 }
 
+/**
+ * The editor may scale this whole document down to fit a desktop-width preview into its canvas
+ * ("ded:zoom"). Overlay sizes go through px() so outlines and labels keep their on-screen size.
+ */
+const CHROME_SCALE = "--cms-canvas-chrome-scale";
+const px = (n: number) => `calc(${n}px * var(${CHROME_SCALE}, 1))`;
+
 const emptyStyle: React.CSSProperties = {
   minHeight: 96,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  border: "2px dashed var(--cms-color-border-strong)",
-  borderRadius: 8,
+  border: `${px(2)} dashed var(--cms-color-border-strong)`,
+  borderRadius: px(8),
   color: "var(--cms-color-text-muted)",
-  font: "14px var(--cms-font-sans)",
+  font: `${px(14)} var(--cms-font-sans)`,
   background: "color-mix(in srgb, var(--cms-color-surface-muted) 60%, transparent)",
 };

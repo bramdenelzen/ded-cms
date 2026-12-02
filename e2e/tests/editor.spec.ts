@@ -192,3 +192,33 @@ test("discard changes, unpublish and delete a page", async ({ page }) => {
   await expect(page).toHaveURL(/\/admin\/pages$/);
   await expect(page.getByRole("link", { name: "Lifecycle" })).toHaveCount(0);
 });
+
+test("the desktop preview renders at a real desktop width, scaled to fit the canvas", async ({ page }) => {
+  await newPage(page, "Wide", `/wide-${uid()}`);
+  await page.getByRole("button", { name: /^Hero/ }).click();
+  await props(page).getByLabel("Title").fill("Seen at desktop width");
+  const frame = canvas(page);
+  await expect(frame.getByText("Seen at desktop width")).toBeVisible();
+
+  // Desktop is the default: the site lays out at 1440px even though the canvas is narrower,
+  // and the iframe is scaled down so all of it fits on screen.
+  const iframe = page.locator('iframe[title="Page preview"]');
+  await expect.poll(() => frame.locator("html").evaluate(() => window.innerWidth)).toBe(1440);
+  const canvasBox = (await page.locator(".canvas").boundingBox())!;
+  const frameBox = (await iframe.boundingBox())!;
+  expect(frameBox.width).toBeLessThan(1440);
+  expect(frameBox.width).toBeLessThanOrEqual(canvasBox.width);
+  const zoom = Math.round((frameBox.width / 1440) * 100);
+  await expect(banner(page).getByText(`${zoom}%`, { exact: true })).toBeVisible();
+
+  // Clicking through the scale still selects the component under the pointer.
+  await page.getByRole("button", { name: /^Text Paragraphs/ }).click();
+  await expect(props(page).getByRole("heading", { name: "Text" })).toBeVisible();
+  await frame.getByText("Seen at desktop width").click();
+  await expect(props(page).getByRole("heading", { name: "Hero" })).toBeVisible();
+
+  // Tablet fits without scaling: real 768px, no zoom label.
+  await banner(page).getByRole("button", { name: "tablet" }).click();
+  await expect.poll(() => frame.locator("html").evaluate(() => window.innerWidth)).toBe(768);
+  await expect(banner(page).getByText(/^\d+%$/)).toHaveCount(0);
+});
