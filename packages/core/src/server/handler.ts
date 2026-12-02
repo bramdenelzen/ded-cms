@@ -7,7 +7,9 @@ import * as pages from "./pages";
 import * as media from "./media";
 import { flush, tags } from "./tags";
 import * as inbox from "./inbox";
-import { ensureMigrated } from "./db";
+import { ensureMigrated, sql } from "./db";
+import { contentHealth } from "./content-health";
+import { appliedMigrations } from "./content-migrations";
 import { resolveProps } from "./resolve";
 import { directReader } from "./cache";
 
@@ -184,7 +186,7 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
     ["POST", "pages", "editor", async ({ req }) => pages.createPage(await body(req))],
     ["POST", "pages/layout", "editor", () => pages.createLayoutPage()],
     ["GET", "pages/:id", "viewer", ({ parts }) => pages.getPage(parts[1])],
-    ["PATCH", "pages/:id", "editor", async ({ req, parts }) => pages.updatePage(parts[1], await body(req))],
+    ["PATCH", "pages/:id", "editor", async ({ req, parts }) => pages.updatePage(parts[1], await body(req), { migrations: config.migrations })],
     ["POST", "pages/:id/publish", "editor", ({ parts }) => pages.publishPage(parts[1])],
     ["POST", "pages/:id/unpublish", "editor", ({ parts }) => pages.unpublishPage(parts[1])],
     ["POST", "pages/:id/revert", "editor", ({ parts }) => pages.revertPage(parts[1])],
@@ -196,6 +198,14 @@ export function createHandler(config: CmsConfig, onReady: () => Promise<void>) {
         await pages.deletePage(parts[1]);
         return { ok: true };
       },
+    ],
+
+    /* content migrations and stored content the code doesn't know */
+    [
+      "GET",
+      "health",
+      "admin",
+      async () => ({ ...(await contentHealth(config)), applied: await appliedMigrations(sql()) }),
     ],
 
     /* site cache: clear everything, e.g. after restoring a database backup */

@@ -2,9 +2,14 @@ import { defineCollection, defineConfig } from "@bramdenelzen/ded-cms";
 import { components } from "@/components/cms";
 import { ContactDetail } from "@/inbox/contact-detail";
 import { BugReportDetail } from "@/inbox/bug-report-detail";
+import { migrations } from "./migrations";
 
 export default defineConfig({
   components,
+
+  // Content migrations, one file each in migrations/ (`pnpm ded-cms migration:new <name>`).
+  // `ded-cms migrate` runs them in the build; see "Changing a component after launch" in AGENTS.md.
+  migrations,
 
   // Collections owned by developers. Stored in Postgres; hidden from the admin unless they are an inbox.
   collections: [

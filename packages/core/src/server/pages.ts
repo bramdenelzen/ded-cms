@@ -4,6 +4,8 @@ import { LAYOUT_OUTLET, type Node, type PageContent } from "../shared/config";
 import { newId } from "../shared/tree";
 import { getCollection } from "./collections";
 import { flush, pageChanged } from "./tags";
+import { applyTreeOps, collectOps, type MigrationMap } from "../migrations";
+import { contentVersion } from "./content-migrations";
 
 export interface PageRecord {
   id: string;
@@ -53,7 +55,11 @@ export function normalizePath(p: unknown): string {
   return path;
 }
 
-function validateContent(c: unknown, opts: { layout?: boolean } = {}): PageContent {
+function stripVersion(c: PageContent): PageContent {
+  return { nodes: c.nodes, seo: c.seo ?? {} };
+}
+
+function validateContent(c: unknown, opts: { layout?: boolean; keepVersion?: boolean } = {}): PageContent {
   const content = c as PageContent;
   if (!content || !Array.isArray(content.nodes)) throw new HttpError(400, "Invalid page content");
   const check = (nodes: Node[]) => {
@@ -77,7 +83,9 @@ function validateContent(c: unknown, opts: { layout?: boolean } = {}): PageConte
   };
   countOutlets(content.nodes, true);
   if (opts.layout && outlets !== 1) throw new HttpError(400, "The site layout needs exactly one page content area");
-  return { nodes: content.nodes, seo: content.seo ?? {} };
+  const out: PageContent = { nodes: content.nodes, seo: content.seo ?? {} };
+  if (opts.keepVersion && typeof content.v === "number") out.v = content.v;
+  return out;
 }
 
 function base() {
@@ -93,7 +101,34 @@ export async function getPage(id: string): Promise<PageRecord> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, "Page not found");
   const [row] = await sql()`${base()} where p.id = ${id}`;
   if (!row) throw new HttpError(404, "Page not found");
-  return rowToPage(row);
+  const page = rowToPage(row);
+  // The editor sends the version back with each save, so a save from before a deploy that ran
+  // content migrations can be brought up to date (see `migrateStaleDraft`).
+  page.draft = { ...page.draft, v: await contentVersion(sql()) };
+  return page;
+}
+
+/**
+ * A draft saved by an editor that was opened before content migrations ran still has the old
+ * shape. Apply the migrations it missed, so the save doesn't put old props back. A draft without a
+ * version (API clients, seed scripts) is taken as current.
+ */
+async function migrateStaleDraft(draft: PageContent, migrations: MigrationMap | undefined): Promise<PageContent> {
+  const v = draft.v;
+  if (typeof v !== "number") return draft;
+  const current = await contentVersion(sql());
+  if (v === current) return draft;
+  const reload = "The site was updated while this page was open. Reload the page to keep editing; your last change was not saved.";
+  const known = v === 0 ? [] : await sql()`select seq from cms_content_migrations where seq = ${v}`;
+  if (v > current || (v !== 0 && !known.length)) throw new HttpError(409, reload);
+  const missed = await sql()<{ id: string }[]>`select id from cms_content_migrations where seq > ${v} order by seq`;
+  let content = draft;
+  for (const { id } of missed) {
+    const m = migrations?.[id];
+    if (!m) throw new HttpError(409, reload);
+    content = applyTreeOps(content, collectOps((b) => m.up(b))).content;
+  }
+  return content;
 }
 
 export async function createPage(input: { path: string; title: string; draft?: PageContent }): Promise<PageRecord> {
@@ -141,11 +176,19 @@ export async function getLayoutPage(): Promise<PageRecord | null> {
   return row ? rowToPage(row) : null;
 }
 
-export async function updatePage(id: string, patch: { path?: string; title?: string; draft?: PageContent }): Promise<PageRecord> {
+export async function updatePage(
+  id: string,
+  patch: { path?: string; title?: string; draft?: PageContent },
+  opts: { migrations?: MigrationMap } = {},
+): Promise<PageRecord> {
   const page = await getPage(id);
   const path = patch.path !== undefined && page.path !== null ? normalizePath(patch.path) : page.path;
   const title = patch.title?.trim() || page.title;
-  const draft = patch.draft ? validateContent(patch.draft, { layout: page.isLayout }) : page.draft;
+  const draft = patch.draft
+    ? validateContent(await migrateStaleDraft(validateContent(patch.draft, { layout: page.isLayout, keepVersion: true }), opts.migrations), {
+        layout: page.isLayout,
+      })
+    : stripVersion(page.draft);
   try {
     await sql()`
       update cms_pages set path = ${path}, title = ${title}, draft = ${sql().json(draft as any)}, updated_at = now()

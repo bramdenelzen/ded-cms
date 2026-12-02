@@ -87,7 +87,9 @@ describe("pages", () => {
     const p = await pages.createPage({ path: "/x", title: "X", draft: content([node("hero", { t: 1 })]) });
     await expect(pages.revertPage(p.id)).rejects.toMatchObject({ status: 400 });
     const pub = await pages.publishPage(p.id);
-    expect(pub).toMatchObject({ status: "published", published: pub.draft, publishedAt: expect.any(String) });
+    const { v, ...stored } = pub.draft;
+    expect(v).toBe(0); // the content version, for the editor; not stored
+    expect(pub).toMatchObject({ status: "published", published: stored, publishedAt: expect.any(String) });
     const changed = await pages.updatePage(p.id, { draft: content([node("hero", { t: 2 })]) });
     expect(changed.status).toBe("changed");
     expect(changed.published!.nodes[0].props).toEqual({ t: 1 });

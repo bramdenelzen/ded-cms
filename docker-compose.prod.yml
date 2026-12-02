@@ -16,6 +16,19 @@ services:
       timeout: 3s
       retries: 30
 
+  # Runs pending migrations once, then exits. The app only starts when it succeeded, so a failed
+  # migration changes nothing and leaves the running version (if any) as it is.
+  migrate:
+    build:
+      context: .
+      target: build
+    environment:
+      DATABASE_URL: postgres://ded:${POSTGRES_PASSWORD:-change-me}@db:5432/ded
+    command: ["pnpm", "--filter", "example", "exec", "ded-cms", "migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   app:
     build:
       context: .
@@ -31,6 +44,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   db-data:

@@ -27,6 +27,7 @@
     "./admin/layout": "./src/admin/layout.tsx",
     "./inbox": "./src/admin/inbox-kit.tsx",
     "./preview": "./src/preview/index.tsx",
+    "./migrations": "./src/migrations/index.ts",
     "./next-config": {
       "types": "./next-config.d.ts",
       "default": "./next-config.js"
@@ -35,6 +36,7 @@
   },
   "files": [
     "dist",
+    "bin",
     "next-config.js",
     "next-config.d.ts",
     "AGENTS.md",
@@ -71,6 +73,10 @@
         "types": "./dist/preview/index.d.ts",
         "default": "./dist/preview/index.js"
       },
+      "./migrations": {
+        "types": "./dist/migrations/index.d.ts",
+        "default": "./dist/migrations/index.js"
+      },
       "./next-config": {
         "types": "./next-config.d.ts",
         "default": "./next-config.js"
@@ -103,6 +109,7 @@
     "@tiptap/starter-kit": "^3.35.1",
     "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.3",
+    "jiti": "^2.7.0",
     "lucide-react": "^1.80.0",
     "postgres": "^4.1.1",
     "react-markdown": "^10.1.0",
@@ -118,5 +125,8 @@
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "bin": {
+    "ded-cms": "./bin/ded-cms.mjs"
   }
 }

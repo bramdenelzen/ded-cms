@@ -1,0 +1,303 @@
+/**
+ * The `ded-cms` command line tool.
+ *
+ *   ded-cms migrate              apply the core's table changes and every pending content migration (in the build)
+ *   ded-cms migrate --dry-run    show what would change, change nothing
+ *   ded-cms migrate:status       list applied and pending migrations
+ *   ded-cms migrate:down <id>    run the last migration's down() and forget it ran
+ *   ded-cms migrate:revert <id>  restore the content the last migration changed (rows edited since are kept)
+ *   ded-cms migration:new <name> create migrations/<timestamp>-<name>.ts and update migrations/index.ts
+ *   ded-cms migration:index      rewrite migrations/index.ts from the files in the folder
+ *
+ * Everything runs in one transaction holding the migration lock: a failure changes nothing.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { createJiti } from "jiti";
+import postgres from "postgres";
+import { isMigration, type Migration } from "../migrations";
+import { MIGRATION_LOCK, applySchemaMigrations } from "../server/db";
+import {
+  MIGRATION_ID,
+  MigrationError,
+  appliedMigrations,
+  runDown,
+  runPending,
+  runRevert,
+  type LoadedMigration,
+} from "../server/content-migrations";
+
+export interface CliIo {
+  cwd: string;
+  env: Record<string, string | undefined>;
+  log: (line: string) => void;
+  error: (line: string) => void;
+  now?: () => Date;
+}
+
+const HELP = `Usage: ded-cms <command>
+
+  migrate [--dry-run]        Apply pending migrations. Run it in the build, after next build.
+  migrate:status             List applied and pending migrations.
+  migrate:down <id>          Run the last migration's down() and mark it as not applied.
+  migrate:revert <id>        Restore the content the last migration changed.
+  migration:new <name>       Create a migration file in migrations/.
+  migration:index            Rewrite migrations/index.ts from the files in migrations/.
+
+Options:
+  --dir <folder>             Migrations folder (default: migrations)
+
+Reads DATABASE_URL_UNPOOLED or DATABASE_URL, also from .env files.
+On Vercel preview builds, migrate does nothing unless CMS_MIGRATE_PREVIEW=1
+(set it only when previews have their own database, e.g. a Neon branch).`;
+
+const FILE = /^(\d{8}-\d{6}-[a-z0-9][a-z0-9-]*)\.(ts|mts|js|mjs)$/;
+
+/** Load .env files the way Next.js does: earlier files and real environment variables win. */
+function loadEnv(io: CliIo) {
+  const mode = io.env.NODE_ENV === "development" ? "development" : io.env.NODE_ENV === "test" ? "test" : "production";
+  const files = [`.env.${mode}.local`, mode === "test" ? null : ".env.local", `.env.${mode}`, ".env"];
+  for (const f of files) {
+    if (!f) continue;
+    const p = path.join(io.cwd, f);
+    if (!existsSync(p)) continue;
+    for (const line of readFileSync(p, "utf8").split(/\r?\n/)) {
+      const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+      if (!m || io.env[m[1]] !== undefined) continue;
+      let v = m[2];
+      if (/^(['"]).*\1$/.test(v)) v = v.slice(1, -1);
+      else v = v.replace(/\s+#.*$/, "");
+      io.env[m[1]] = v;
+    }
+  }
+}
+
+/** The migration files in the folder, loaded, with a hash of each file. */
+export async function loadMigrations(dir: string): Promise<LoadedMigration[]> {
+  if (!existsSync(dir)) return [];
+  const jiti = createJiti(path.join(dir, "index.ts"), { moduleCache: false, fsCache: false });
+  const out: LoadedMigration[] = [];
+  for (const name of readdirSync(dir).sort()) {
+    const m = FILE.exec(name);
+    if (!m) continue;
+    const file = path.join(dir, name);
+    const mod = await jiti.import<{ default?: unknown }>(file);
+    const migration = (mod as { default?: unknown })?.default ?? mod;
+    if (!isMigration(migration)) {
+      throw new MigrationError(`${name} must \`export default defineMigration({ up(m) { … } })\``);
+    }
+    const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+    out.push({ id: m[1], migration: migration as Migration, hash: createHash("sha256").update(text).digest("hex") });
+  }
+  const ids = out.map((m) => m.id);
+  const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
+  if (dupes.length) throw new MigrationError(`Two files share the id ${dupes[0]}`);
+  return out;
+}
+
+/** The ids `migrations/index.ts` lists, or null when it doesn't exist. */
+function indexIds(dir: string): string[] | null {
+  const p = path.join(dir, "index.ts");
+  if (!existsSync(p)) return null;
+  return [...readFileSync(p, "utf8").matchAll(/^\s*"(\d{8}-\d{6}-[a-z0-9-]+)"\s*:/gm)].map((m) => m[1]).sort();
+}
+
+const ident = (id: string) => "m" + id.replace(/-/g, "_");
+
+/** The source of migrations/index.ts for the given ids. */
+export function indexSource(ids: string[]): string {
+  const sorted = [...ids].sort();
+  return [
+    "// Generated by `ded-cms migration:new`: every migration in this folder, in order.",
+    "// Rewrite it with `pnpm ded-cms migration:index`; don't edit it by hand.",
+    'import type { MigrationMap } from "@bramdenelzen/ded-cms/migrations";',
+    ...sorted.map((id) => `import ${ident(id)} from "./${id}";`),
+    "",
+    sorted.length
+      ? `export const migrations: MigrationMap = {\n${sorted.map((id) => `  "${id}": ${ident(id)},`).join("\n")}\n};`
+      : "export const migrations: MigrationMap = {};",
+    "",
+  ].join("\n");
+}
+
+export function migrationSource(name: string): string {
+  return `import { defineMigration } from "@bramdenelzen/ded-cms/migrations";
+
+/**
+ * Runs once per database, in the build (\`ded-cms migrate\`), in one transaction with the others.
+ * Never edit this file after it has run anywhere: add a new migration instead.
+ * Import only from "@bramdenelzen/ded-cms/migrations", not from your components: this file has to
+ * keep working after the components change again.
+ */
+export default defineMigration({
+  description: "${name.replace(/-/g, " ")}",
+  up(m) {
+    // m.renameComponent("old-name", "new-name");
+    // m.renameProp("hero", "title", "heading");
+    // m.transformProps("hero", (props) => ({ ...props, images: props.image ? [props.image] : [] }));
+    // m.renameField("contact-messages", "phone", "telephone");
+  },
+  // Optional: the exact reverse, for \`ded-cms migrate:down <id>\`.
+  // down(m) {},
+});
+`;
+}
+
+function timestamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
+}
+
+function parseArgs(argv: string[]) {
+  const positional: string[] = [];
+  const flags: Record<string, string | true> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const [k, v] = a.slice(2).split("=", 2);
+      if (v !== undefined) flags[k] = v;
+      else if (k === "dir" && argv[i + 1]) flags[k] = argv[++i];
+      else flags[k] = true;
+    } else positional.push(a);
+  }
+  return { positional, flags };
+}
+
+class DryRun extends Error {}
+
+/** Runs the CLI. Returns the exit code. */
+export async function main(argv: string[], io: CliIo): Promise<number> {
+  const { positional, flags } = parseArgs(argv);
+  const [cmd, arg] = positional;
+  const dir = path.resolve(io.cwd, typeof flags.dir === "string" ? flags.dir : "migrations");
+
+  if (!cmd || cmd === "help" || flags.help) {
+    io.log(HELP);
+    return cmd || flags.help ? 0 : 1;
+  }
+
+  try {
+    if (cmd === "migration:new") {
+      const name = (arg ?? "").toLowerCase();
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
+        io.error("Give the migration a kebab-case name: ded-cms migration:new rename-cta-to-button");
+        return 1;
+      }
+      mkdirSync(dir, { recursive: true });
+      const id = `${timestamp(io.now?.() ?? new Date())}-${name}`;
+      const file = path.join(dir, `${id}.ts`);
+      writeFileSync(file, migrationSource(name));
+      const ids = readdirSync(dir).map((n) => FILE.exec(n)?.[1]).filter((x): x is string => !!x);
+      writeFileSync(path.join(dir, "index.ts"), indexSource(ids));
+      io.log(`Created ${path.relative(io.cwd, file)} and updated ${path.relative(io.cwd, path.join(dir, "index.ts"))}`);
+      return 0;
+    }
+
+    if (cmd === "migration:index") {
+      const ids = existsSync(dir) ? readdirSync(dir).map((n) => FILE.exec(n)?.[1]).filter((x): x is string => !!x) : [];
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "index.ts"), indexSource(ids));
+      io.log(`Wrote ${path.relative(io.cwd, path.join(dir, "index.ts"))} with ${ids.length} migration(s)`);
+      return 0;
+    }
+
+    if (!["migrate", "migrate:status", "migrate:down", "migrate:revert"].includes(cmd)) {
+      io.error(`Unknown command "${cmd}".\n\n${HELP}`);
+      return 1;
+    }
+
+    loadEnv(io);
+    if (cmd === "migrate" && io.env.VERCEL_ENV === "preview" && io.env.CMS_MIGRATE_PREVIEW !== "1") {
+      io.log(
+        "ded-cms: skipping migrations on a Vercel preview build. Set CMS_MIGRATE_PREVIEW=1 when previews have their own database.",
+      );
+      return 0;
+    }
+
+    const migrations = await loadMigrations(dir);
+    const listed = indexIds(dir);
+    const ids = migrations.map((m) => m.id).sort();
+    if (migrations.length && (!listed || listed.join() !== ids.join())) {
+      io.error(
+        `ded-cms: migrations/index.ts doesn't list exactly the files in ${path.relative(io.cwd, dir) || "."}. ` +
+          "Run `pnpm ded-cms migration:index` and commit the result.",
+      );
+      return 1;
+    }
+
+    const url = io.env.DATABASE_URL_UNPOOLED || io.env.DATABASE_URL;
+    if (!url) {
+      io.error("ded-cms: DATABASE_URL is not set, so migrations can't run.");
+      return 1;
+    }
+    const db = postgres(url, { max: 1, onnotice: () => {} });
+    try {
+      if (cmd === "migrate:status") {
+        await db.begin(async (tx) => {
+          await tx`select pg_advisory_xact_lock(${MIGRATION_LOCK})`;
+          await applySchemaMigrations(tx);
+          const applied = await appliedMigrations(tx);
+          const done = new Set(applied.map((a) => a.id));
+          io.log("Applied:");
+          if (!applied.length) io.log("  (none)");
+          for (const a of applied) io.log(`  ${a.id}  ${a.appliedAt}  ${a.pages} page(s), ${a.entries} entry(ies)`);
+          const pending = ids.filter((id) => !done.has(id));
+          io.log("Pending:");
+          if (!pending.length) io.log("  (none)");
+          for (const id of pending) io.log(`  ${id}`);
+          throw new DryRun();
+        }).catch((e) => {
+          if (!(e instanceof DryRun)) throw e;
+        });
+        return 0;
+      }
+
+      if (cmd === "migrate:down" || cmd === "migrate:revert") {
+        if (!arg) {
+          io.error(`Name the migration: ded-cms ${cmd} <id> (only the last applied one can be undone)`);
+          return 1;
+        }
+        await db.begin(async (tx) => {
+          await tx`select pg_advisory_xact_lock(${MIGRATION_LOCK})`;
+          if (cmd === "migrate:down") {
+            const r = await runDown(tx, migrations, arg);
+            io.log(`ded-cms: ran down() of ${r.id}: ${r.pages} page(s), ${r.entries} entry(ies) changed.`);
+          } else {
+            const r = await runRevert(tx, arg);
+            io.log(`ded-cms: reverted ${r.id}: ${r.restored} value(s) restored.`);
+            for (const s of r.skipped) io.log(`  kept ${s.table} ${s.id} (${s.column}): edited after the migration`);
+          }
+        });
+        io.log("Clear the site cache afterwards (admin: POST /api/cms/cache/clear) or deploy, so pages show the restored content.");
+        return 0;
+      }
+
+      // migrate
+      const dryRun = flags["dry-run"] === true;
+      await db
+        .begin(async (tx) => {
+          await tx`select pg_advisory_xact_lock(${MIGRATION_LOCK})`;
+          const schema = await applySchemaMigrations(tx);
+          for (const s of schema) io.log(`  ✓ core: ${s}`);
+          const runs = await runPending(tx, migrations, io.log);
+          if (!schema.length && !runs.length) io.log("ded-cms: no pending migrations.");
+          else io.log(`ded-cms: ${dryRun ? "would apply" : "applied"} ${runs.length} content migration(s)${schema.length ? ` and ${schema.length} core change(s)` : ""}.`);
+          if (dryRun) throw new DryRun();
+        })
+        .catch((e) => {
+          if (e instanceof DryRun) io.log("Dry run: nothing was changed.");
+          else throw e;
+        });
+      return 0;
+    } finally {
+      await db.end({ timeout: 5 });
+    }
+  } catch (e) {
+    if (e instanceof MigrationError) io.error(`ded-cms: ${e.message}\nNothing was changed.`);
+    else io.error(`ded-cms: ${io.env.DEBUG ? ((e as Error)?.stack ?? e) : ((e as Error)?.message ?? e)}\nNothing was changed.`);
+    return 1;
+  }
+}
+
+export { MIGRATION_ID };

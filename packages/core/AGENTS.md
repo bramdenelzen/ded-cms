@@ -6,7 +6,7 @@ This file is the contract for writing code in a client project that uses `@bramd
 
 ## Golden rules
 
-1. **Never rename a component `name` or a field key after launch.** Pages store them as JSON. Renaming orphans saved content. Add a new field instead and stop rendering the old one.
+1. **Never rename a component `name`, a field key or a slot without a migration.** Pages store them as JSON; a rename in code alone orphans saved content (the component stops rendering, the value is gone). Rename it in code *and* add a migration file in the same commit (see "Changing a component after launch").
 2. **Components must be isomorphic.** They render in Server Components (live site) and in a Client Component (editor canvas). Do not use `async` components, `server-only` modules, database calls, `fs`, `cookies()`/`headers()`, or browser-only APIs during render. Hooks are fine only if the file has `"use client"`; prefer plain components.
 3. **Every field may be empty.** Marketers can leave optional fields blank and add components before filling them. Render something sensible (or nothing) for `""`, `null` and `[]`.
 4. **Do not hardcode marketer data.** Collection schemas belong to marketers. A component that shows collection entries must treat every `entry.data` field as optional and unknown.
@@ -65,7 +65,7 @@ import { defineComponent, f } from "@bramdenelzen/ded-cms";
 import { Quote } from "./component";
 
 export const quote = defineComponent({
-  name: "quote",                 // kebab-case, unique, never changes
+  name: "quote",                 // kebab-case, unique; rename only with a migration
   label: "Quote",                // shown in the editor
   category: "Content",           // gallery group
   description: "A highlighted quote with the person who said it.",
@@ -147,7 +147,7 @@ posts: f.collectionQuery({
 | `number` | `number \| null` | number |
 | `boolean` | `boolean` | boolean |
 
-`default` is used until the marketer picks something; the first key that exists with a compatible type wins. A slot set to "Nothing" (or with no match) gets the empty value. `f.entry()` takes the same `map`. Slot names are stored with the page, so treat them like field keys: never rename them.
+`default` is used until the marketer picks something; the first key that exists with a compatible type wins. A slot set to "Nothing" (or with no match) gets the empty value. `f.entry()` takes the same `map`. Slot names are stored with the page, so treat them like field keys: rename them only with a migration.
 
 Sample `Entry[]` objects (with `fields` filled in) can go straight into `examples` so the gallery shows a realistic preview (see `post-list/definition.ts`).
 
@@ -222,6 +222,65 @@ interface MenuItem { id: string; label: string; href: string; newTab?: boolean; 
 - The value is cleaned before render: unsafe URLs (`javascript:` and similar) become `#`, and items deeper than `depth` are dropped.
 - Interactive menus need state (open dropdowns, Escape, click outside, the mobile toggle). Put that part in its own `"use client"` file in the component folder, as `site-header/nav-menu.tsx` does, and keep `component.tsx` plain.
 - A footer can use the same field with `depth: 2`: top-level items are column headings, their dropdown items the links.
+
+## Changing a component after launch: migrations
+
+Marketers' content is stored as JSON: page trees hold component names, props (field keys) and slot names; code collection entries hold field keys. When you rename or reshape one of those, write a **migration** in the same commit, so the stored content changes with the code.
+
+```bash
+pnpm ded-cms migration:new rename-cta-to-button
+# creates migrations/20261202-221530-rename-cta-to-button.ts and updates migrations/index.ts
+```
+
+```ts
+// migrations/20261202-221530-rename-cta-to-button.ts
+import { defineMigration } from "@bramdenelzen/ded-cms/migrations";
+
+export default defineMigration({
+  description: "Rename cta to button, its title prop to label",
+  up(m) {
+    m.renameComponent("cta", "button");
+    m.renameProp("button", "title", "label");
+  },
+  down(m) {
+    m.renameProp("button", "label", "title");
+    m.renameComponent("button", "cta");
+  },
+});
+```
+
+| Step | Changes |
+| --- | --- |
+| `m.renameComponent(from, to)` | Every placed instance, keeping props, slots and position |
+| `m.renameProp(component, from, to, { keepOld? })` | A prop of one component. `keepOld` copies instead of moving |
+| `m.removeProp(component, prop)` | Deletes a stored prop |
+| `m.renameSlot(component, from, to)` | A slot of one component |
+| `m.transformProps(component, (props, node) => newProps)` | Anything about a component's props, e.g. one image into a list: `({ ...p, images: p.image ? [p.image] : [] })` |
+| `m.transformNodes((node) => node \| null)` | Any node; return `null` to remove it |
+| `m.renameField(collection, from, to)` | A field of a code collection, in every entry. Encrypted values are re-encrypted under the new key |
+| `m.removeField(collection, key)` | Deletes a code collection field's stored value |
+| `m.transformEntries(collection, (data) => newData)` | Anything about a code collection's entries (encrypted values arrive decrypted and are encrypted again) |
+
+Component steps change every page, template and the site layout, draft and published, at any depth. Collection steps only work on collections defined in code: marketer collections belong to marketers and are changed in the admin.
+
+How they run:
+
+- **In the build.** The app's build script is `next build && ded-cms migrate`. `migrate` runs last, so a failed `next build` never leaves migrated data under the old code. All pending migrations (and the core's own table changes) run **in one transaction**: if one throws, nothing changes, the build fails and the old deployment keeps serving.
+- **Once per database, in file name order.** Applied migrations are recorded in `cms_content_migrations` with a hash of the file. **Never edit a migration after it ran anywhere**: the next build fails. Add a new one instead.
+- **In `next dev`** pending migrations run on the first request, and the dev server logs stored content that the code doesn't know (a rename without a migration).
+- **Vercel preview builds skip them** unless `CMS_MIGRATE_PREVIEW=1`: a preview usually shares the production database, and an unmerged branch must not change it. Set the variable when previews get their own database (a Neon branch per preview).
+- **Docker**: the image build has no database, so `docker-compose.prod.yml` runs `ded-cms migrate` in a one-off `migrate` service before the app starts.
+- **An editor opened before the deploy** keeps working: when it saves, the server applies the migrations it missed to the page before storing it, and tells the marketer to reload.
+
+Rules for migration files:
+
+- Import only from `@bramdenelzen/ded-cms/migrations`, never from your components. A migration must keep working after the component changes again.
+- Code that can't handle both shapes for a few seconds (between the migration and the new deployment going live) should use `renameProp(…, { keepOld: true })` and remove the old prop in a later migration.
+- Keep `migrations/index.ts` generated (`pnpm ded-cms migration:index` after deleting or renaming a file). The build refuses an index that doesn't match the folder. Old migrations may be deleted once every database has run them.
+
+Other commands: `ded-cms migrate --dry-run` (show what would change, change nothing), `migrate:status`, `migrate:down <id>` (run the last migration's `down`), `migrate:revert <id>` (restore the content the last migration changed, keeping rows edited since). Vercel's Instant Rollback doesn't rebuild, so after rolling back past a migration, run `migrate:down` or `migrate:revert` against the production database and clear the site cache.
+
+Admins see applied migrations, skipped ones and orphaned content under **Content health** in the admin.
 
 ## Collections defined in code
 
@@ -342,7 +401,9 @@ The app only wires the CMS into Next.js. All CMS behaviour lives in `@bramdenelz
 | File | Contents |
 | --- | --- |
 | `next.config.ts` | `export default withDedCms({ ...yourConfig })` from `@bramdenelzen/ded-cms/next-config` |
-| `cms.config.ts` | `defineConfig({ components, collections, admin, siteUrl })` |
+| `cms.config.ts` | `defineConfig({ components, collections, migrations, admin, siteUrl })` |
+| `migrations/index.ts` | Generated by `ded-cms migration:new`; `cms.config.ts` imports `migrations` from it |
+| `package.json` | `"build": "next build && ded-cms migrate"` |
 | `src/cms.ts` | `export const cms = createCms(config)` from `@bramdenelzen/ded-cms/server` (server only) |
 | `app/api/cms/[...path]/route.ts` | `export const { GET, POST, PATCH, PUT, DELETE } = cms.handlers` |
 | `app/(cms)/layout.tsx` | `metadata = adminMetadata(config)` and `<AdminLayout config={config}>` from `@bramdenelzen/ded-cms/admin/layout` |
@@ -368,6 +429,7 @@ The site and the admin use **separate root layouts** (route groups), so site CSS
 | `@bramdenelzen/ded-cms/server` | `siteOrigin(siteUrl?)` | The site's public origin: `siteUrl`, else the request host |
 | `@bramdenelzen/ded-cms/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme, and keeps the session and sidebar mounted while marketers move between admin pages) |
 | `@bramdenelzen/ded-cms/preview` | `PreviewRoot` | Editor canvas; render it from a client page |
+| `@bramdenelzen/ded-cms/migrations` | `defineMigration`, types | Migration files (see "Changing a component after launch") |
 | `@bramdenelzen/ded-cms/next-config` | `withDedCms(nextConfig)` | Adds `@bramdenelzen/ded-cms` to `transpilePackages`, hides the dev badge in previews and allows Vercel Blob media URLs in `next/image` |
 
 What `createCms(config)` returns:
@@ -398,7 +460,8 @@ The same app runs in Docker or on a serverless host such as Vercel. Only environ
 
 | Variable | Needed | Meaning |
 | --- | --- | --- |
-| `DATABASE_URL` | Always | Postgres. On serverless hosts use the pooled connection string (Neon: the `-pooler` host). Migrations run on the first request. |
+| `DATABASE_URL` | Always | Postgres. On serverless hosts use the pooled connection string (Neon: the `-pooler` host). Also needed in the build: `ded-cms migrate` runs there (it prefers `DATABASE_URL_UNPOOLED` when set). |
+| `CMS_MIGRATE_PREVIEW` | Rarely | `1` runs migrations on Vercel preview builds too. Only when previews have their own database. |
 | `MEDIA_DIR` | Docker | Folder for uploaded files (default `./uploads`), a volume in Docker. |
 | `BLOB_READ_WRITE_TOKEN` | Vercel | When set, media goes to Vercel Blob instead of `MEDIA_DIR`. Vercel sets it when a Blob store is connected to the project. |
 | `CMS_MEDIA_STORAGE` | Rarely | `local` or `blob`, to override the choice above (e.g. `local` in development after `vercel env pull`). |
@@ -443,7 +506,7 @@ Token names are a public API: they are only renamed in a major version. Check co
 ## Checklist before you finish a component
 
 - [ ] Folder with `component.tsx`, `styles.module.css` and `definition.ts`; no markup or styles in the definition
-- [ ] `name` is kebab-case, unique and final
+- [ ] `name` is kebab-case and unique; a renamed component, prop or slot has a migration
 - [ ] Every field has a sensible empty state
 - [ ] At least one example with realistic content
 - [ ] Added to the `components` array

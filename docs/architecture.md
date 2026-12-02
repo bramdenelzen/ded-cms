@@ -25,7 +25,8 @@ The trade-off: marketer data is not typed at compile time. Components treat `ent
 | `cms_entries` | `data` (draft) and `published_data` (live), slug, publish time, `read_at` (inboxes) |
 | `cms_pages` | `path`, `template_for` or `is_layout` (exactly one), `draft` and `published` page trees |
 | `cms_media` | File metadata, the storage key and (on Vercel Blob) the file's URL; bytes live on disk in `MEDIA_DIR` or in Blob (see "Media storage") |
-| `cms_migrations` | Applied schema migrations (run automatically on first request, with an advisory lock) |
+| `cms_migrations` | Applied core table changes (`server/db.ts`), applied by `ded-cms migrate` in the build, and on the first request as a fallback; both hold an advisory lock |
+| `cms_content_migrations`, `cms_content_migration_rows` | Applied content migrations (the app's `migrations/` files) in order, with a hash of each file, and the old value of every row each one changed (for `migrate:revert`) |
 
 Draft and published versions are separate columns, so editing never touches the live site until Publish.
 
@@ -119,6 +120,22 @@ Limits: in Docker (`next start`) the default Next.js cache lives on the server's
 | Upload | the admin posts the file as a form | `POST media/uploads` returns a token for one path; the browser puts the file in Blob, then `POST media` with `{ pathname }` records it |
 
 Direct uploads exist because Vercel functions refuse request bodies over 4.5 MB, below the 20 MB limit. The token only allows the file's type, 20 MB and one path, for 15 minutes. Recording checks the stored file again (it must exist, with an allowed type and size; a disallowed file is deleted), so the browser can't record a file it didn't upload. Server-side uploads (`uploadMedia`, the seed scripts' form posts) write to Blob directly. Rows from before storage keys (`storage_key` null) are local files named by id; on Blob, the old file route redirects to `file_url`. Each replaced file gets a new key and the old one is removed, so a Blob URL never changes content and can be cached for a year. An upload that never gets recorded leaves an unused file in Blob.
+
+## Content migrations
+
+Marketer data needs no migrations (see above), but developer-owned names are stored in it: component names, prop keys and slot names in page trees, field keys in code collection entries. A rename in code alone orphans that content. A content migration is a file in the app's `migrations/` folder (`defineMigration`, `src/migrations/`) that describes steps (`renameComponent`, `renameProp`, `transformEntries`…); `server/content-migrations.ts` applies them to every stored tree and entry.
+
+- **When**: `ded-cms migrate` (the `bin` of the package, `src/cli/`) runs in the build, after `next build`, so a failed build leaves the database alone and a failed migration fails the deploy. Docker runs it in a one-off service before the app starts. `next dev` runs pending ones on the first request. Production requests never migrate content; they log an error when a migration in the code hasn't run.
+- **All or nothing**: one transaction holds the migration lock and applies the core's table changes and every pending content migration. Any error rolls all of it back.
+- **Eager, not on read**: stored props are read in many places (render, editor, `/api/cms/resolve`, the field usage check, bindings), so translating old shapes on every read would have to be repeated in each, forever. Rewriting the rows once keeps one shape in the database.
+- **Loading**: the CLI loads the migration files with jiti (TypeScript, no build step) and checks that the generated `migrations/index.ts` lists exactly those files. The app imports the same index through `cms.config.ts`.
+- **Vercel previews** skip migrations unless `CMS_MIGRATE_PREVIEW=1`, because a preview shares the production database by default.
+- **Stale editors**: `GET pages/:id` adds the content version (the last migration's `seq`) to the draft as `v`; the editor sends it back on save. A save with an older `v` gets the missed migrations applied before it is stored (`migrateStaleDraft` in `pages.ts`), from the app's `config.migrations`; if one isn't there any more, the save is refused with 409 and the editor asks for a reload. `v` is never stored.
+- **Cache**: the data cache key includes the list of migration ids, so a deploy with new migrations never reads trees cached before them. `migrate:down` and `migrate:revert` run outside a deploy, so clear the cache after them.
+- **Undo**: `migrate:down <id>` runs the last migration's `down`; `migrate:revert <id>` restores the stored old values of the rows it changed, except rows whose current value no longer matches what the migration wrote (edited since).
+- **Content health** (`GET /api/cms/health`, admins, `server/content-health.ts`) lists pending migrations and stored component names, props, slots and code collection fields the code doesn't know.
+
+Tests: `test/unit/migration-ops.test.ts` (each step on trees), `test/db/content-migrations.test.ts` (runs, rollback, encryption, revert, down, stale saves, health, the CLI).
 
 ## Field deletion check
 

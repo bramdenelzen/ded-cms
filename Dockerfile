@@ -18,7 +18,9 @@ COPY apps/example/package.json apps/example/
 RUN pnpm install --frozen-lockfile
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN pnpm build
+# Only `next build`: the image build has no database. Migrations run in the "migrate" service of
+# docker-compose.prod.yml, before the app starts (`ded-cms migrate`, from this stage).
+RUN pnpm --filter example exec next build
 
 # ---------- production runtime ----------
 FROM node:22-alpine AS prod
