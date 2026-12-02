@@ -25,7 +25,9 @@ describe("media", () => {
     expect(m).toMatchObject({ filename: "photo.png", mime: "image/png", size: 16, width: 640, height: 480, alt: "A photo" });
     expect(m.url).toBe(`/api/cms/media/file/${m.id}/photo.png`);
     expect(await readdir(dir)).toEqual([m.id]);
-    const { media: read, body } = await media.readMediaFile(m.id);
+    const file = await media.readMediaFile(m.id);
+    if (!("body" in file)) throw new Error("expected a local file");
+    const { media: read, body } = file;
     expect(read.id).toBe(m.id);
     expect([...body]).toEqual(new Array(16).fill(7));
   });

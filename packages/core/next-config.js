@@ -20,5 +20,13 @@ export function withDedCms(config = {}) {
     transpilePackages: [...new Set([...(config.transpilePackages ?? []), "@bramdenelzen/ded-cms"])],
     // The dev badge would show up inside the editor canvas and gallery thumbnails.
     devIndicators: config.devIndicators ?? false,
+    // Media on Vercel Blob is served from its own domain; allow it for next/image.
+    images: {
+      ...config.images,
+      remotePatterns: [
+        ...(config.images?.remotePatterns ?? []),
+        { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/media/**" },
+      ],
+    },
   };
 }
