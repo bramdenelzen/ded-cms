@@ -62,10 +62,14 @@ export function flushCount() {
   return flushes;
 }
 
-/** The base path an entry URL would sit under, e.g. "/blog" for "/blog/hello". Null for top-level paths. */
+/**
+ * The base path an entry URL would sit under: "/blog" for "/blog/hello", "/" for "/hello"
+ * (a collection with base path "/" serves its entries at the top level). Null for "/" itself.
+ */
 export function basePathOf(path: string): string | null {
   const i = path.lastIndexOf("/");
-  return i > 0 ? path.slice(0, i) : null;
+  if (i < 0 || i === path.length - 1) return null;
+  return i === 0 ? "/" : path.slice(0, i);
 }
 
 /** Tags of a route lookup: the URL itself, and the base path an entry could be served under. */

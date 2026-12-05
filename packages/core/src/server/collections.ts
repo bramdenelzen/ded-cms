@@ -2,7 +2,7 @@ import { sql } from "./db";
 import { HttpError } from "./auth";
 import { COLLECTION_FIELD_TYPES, type CollectionField, type Entry } from "../shared/fields";
 import type { CodeCollectionDefinition, Node, PageContent } from "../shared/config";
-import { titleCase } from "../shared/fields";
+import { entryPath, titleCase } from "../shared/fields";
 import { walk } from "../shared/tree";
 import { assertEncryptionKey, encryptedKeys, openData, sealData } from "./encryption";
 import { collectionChanged, entryChanged, flush } from "./tags";
@@ -103,8 +103,9 @@ export async function getCollection(slug: string, opts: { includeCode?: boolean 
 
 function normalizeBasePath(p: unknown): string | null {
   if (p == null || p === "") return null;
-  if (typeof p !== "string" || !/^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(p)) {
-    throw new HttpError(400, "Base path must look like /blog");
+  // "/" puts entries at the top level (/studance); pages at the same path still win.
+  if (typeof p !== "string" || (p !== "/" && !/^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(p))) {
+    throw new HttpError(400, "Base path must look like /blog, or be / for top-level URLs");
   }
   return p;
 }
@@ -479,7 +480,7 @@ export function entryUrl(
   slug: string | null,
   draft = false,
 ): string | null {
-  return c.basePath && c.templatePageId && (draft || c.templatePublished) && slug ? `${c.basePath}/${slug}` : null;
+  return c.basePath && c.templatePageId && (draft || c.templatePublished) && slug ? entryPath(c.basePath, slug) : null;
 }
 
 export function toPublicEntry(c: Collection, e: EntryRecord, draft: boolean): Entry | null {
@@ -518,8 +519,8 @@ export async function listPublicPaths(): Promise<SitemapItem[]> {
     ...pages.map((r) => ({ path: r.path as string, lastModified: iso(r.modified) })),
     ...entries
       // A page at the same path wins over the entry when routing, so list it once.
-      .filter((r) => !pagePaths.has(`${r.base_path}/${r.slug}`))
-      .map((r) => ({ path: `${r.base_path}/${r.slug}`, lastModified: iso(r.modified) })),
+      .map((r) => ({ path: entryPath(r.base_path as string, r.slug as string), lastModified: iso(r.modified) }))
+      .filter((r) => !pagePaths.has(r.path)),
   ];
 }
 

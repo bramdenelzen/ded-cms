@@ -180,7 +180,7 @@ A slot and a field can't share a name. `allowIn: { root: false }` means "only in
 
 ## Template pages (collection entries with their own URL)
 
-When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. In a template, marketers fill props from the entry in three ways:
+When a marketer gives a collection a base path such as `/blog`, every entry gets a URL (`/blog/<slug>`) rendered with a template page they design in the editor. A base path of `/` puts entries at the top level (`/<slug>`, for example `/studance`): a page at the same path wins over an entry, and so do the app's own routes (`/admin`, `/api`), so an entry with such a slug can't be opened. In a template, marketers fill props from the entry in three ways:
 
 - **Use entry field** on a text, textarea, rich text, date, number or image field. The dropdown only offers entry fields of a compatible type (image fields only for an image, for example).
 - **Link fields bind per part**: the label and the URL each can come from an entry field (the URL also from "Entry page URL"). Collections have no link field type, so a whole link is never bound.

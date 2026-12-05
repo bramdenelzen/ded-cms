@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Trash2 } from "lucide-react";
-import { collectionFieldToField } from "../../shared/fields";
+import { collectionFieldToField, entryPath } from "../../shared/fields";
 import { api, type Collection, type EntryRecord } from "../api";
 import { FieldInput } from "../fields";
 import { Button, FormField, Link, Loading, PageHeader, StatusBadge, formatDate, href, useAdmin, useLoad } from "../ui";
@@ -95,7 +95,7 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
     }
   };
 
-  const liveUrl = current?.publishedData && c.basePath && c.templatePublished && current.slug ? `${c.basePath}/${current.slug}` : null;
+  const liveUrl = current?.publishedData && c.basePath && c.templatePublished && current.slug ? entryPath(c.basePath, current.slug) : null;
 
   return (
     <div className="with-aside">
@@ -127,7 +127,7 @@ export function EntryForm({ collection: c, entry }: { collection: Collection; en
         )}
         {!isGlobal && <PageUrlNotice collection={c} />}
         {!isGlobal && (
-          <FormField label="Slug" htmlFor="entry-slug" help={c.basePath ? `URL: ${c.basePath}/${slug || "…"}` : "Leave empty to generate it from the title."}>
+          <FormField label="Slug" htmlFor="entry-slug" help={c.basePath ? `URL: ${entryPath(c.basePath, slug || "…")}` : "Leave empty to generate it from the title."}>
             <input
               id="entry-slug"
               className="input"
@@ -182,11 +182,11 @@ function PageUrlNotice({ collection: c }: { collection: Collection }) {
     <div className="notice small">
       {c.templatePageId ? (
         <>
-          Entries go live at <code>{c.basePath}/…</code> once the <Link to={`pages/${c.templatePageId}`}>entry page template</Link> is published.
+          Entries go live at <code>{entryPath(c.basePath, "…")}</code> once the <Link to={`pages/${c.templatePageId}`}>entry page template</Link> is published.
         </>
       ) : (
         <>
-          Entries can't be opened at <code>{c.basePath}/…</code> yet: <Link to={`collections/${c.slug}/schema`}>design the entry page</Link> first.
+          Entries can't be opened at <code>{entryPath(c.basePath, "…")}</code> yet: <Link to={`collections/${c.slug}/schema`}>design the entry page</Link> first.
         </>
       )}
     </div>

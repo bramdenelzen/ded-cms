@@ -201,7 +201,7 @@ function Settings({ collection: c, readOnly, onRun }: { collection: Collection; 
                 ))}
             </select>
           </FormField>
-          <FormField label="Own pages" htmlFor="cs-base" help="Give each entry its own URL, for example /blog. Leave empty if entries are only shown inside other pages.">
+          <FormField label="Own pages" htmlFor="cs-base" help="Give each entry its own URL under this path, for example /blog, or / for top-level URLs such as /studance. A page at the same URL wins over an entry. Leave empty if entries are only shown inside other pages.">
             <input id="cs-base" className="input" placeholder="/blog" value={basePath} onChange={(e) => setBasePath(e.target.value)} />
           </FormField>
         </>
