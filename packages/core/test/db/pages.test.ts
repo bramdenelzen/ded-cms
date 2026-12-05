@@ -211,4 +211,22 @@ describe("routePath", () => {
     expect(await pages.routePath("/help/docs/setup")).toMatchObject({ kind: "entry", collectionSlug: "docs" });
     expect(await pages.routePath("/help/setup")).toBeNull();
   });
+
+  it("serves entries at the top level when the base path is /, and pages still win", async () => {
+    await cols.createCollection({ slug: "concepts", name: "Concepts" });
+    await cols.updateCollection("concepts", { basePath: "/" });
+    const t = await pages.createTemplatePage("concepts");
+    await pages.updatePage(t.id, { draft: content([node("concept")]) });
+    await pages.publishPage(t.id);
+    const e = await cols.createEntry("concepts", { data: { title: "Studance" }, publish: true });
+    expect(await pages.routePath("/studance")).toMatchObject({ kind: "entry", collectionSlug: "concepts", entryId: e.id });
+    expect(await pages.routePath("/")).toBeNull();
+    expect(await pages.routePath("/studance/x")).toBeNull();
+    const home = await pages.createPage({ path: "/", title: "Home" });
+    await pages.publishPage(home.id);
+    expect(await pages.routePath("/")).toMatchObject({ kind: "page", page: { id: home.id } });
+    const p = await pages.createPage({ path: "/studance", title: "Page" });
+    await pages.publishPage(p.id);
+    expect(await pages.routePath("/studance")).toMatchObject({ kind: "page", page: { id: p.id } });
+  });
 });

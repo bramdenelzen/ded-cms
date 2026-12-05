@@ -107,6 +107,7 @@ describe("collections", () => {
     for (const basePath of ["blog", "/Blog", "/blog/", "/a b", "/../x"]) {
       await expect(cols.updateCollection("posts", { basePath })).rejects.toMatchObject({ status: 400 });
     }
+    expect(await cols.updateCollection("posts", { basePath: "/" })).toMatchObject({ basePath: "/" });
     await cols.updateCollection("posts", { basePath: "/news/archive" });
     await cols.createCollection({ slug: "other", name: "Other" });
     await expect(cols.updateCollection("other", { basePath: "/news/archive" })).rejects.toMatchObject({ status: 409 });
@@ -385,6 +386,7 @@ describe("public reads", () => {
     expect(cols.entryUrl({ ...c, templatePublished: true }, "a")).toBe("/blog/a");
     expect(cols.entryUrl({ ...c, templatePublished: true }, null)).toBeNull();
     expect(cols.entryUrl({ ...c, basePath: null, templatePublished: true }, "a")).toBeNull();
+    expect(cols.entryUrl({ ...c, basePath: "/", templatePublished: true }, "a")).toBe("/a");
     expect(cols.entryUrl({ ...c, templatePageId: null, templatePublished: true }, "a")).toBeNull();
   });
 
@@ -499,6 +501,14 @@ describe("public reads", () => {
     await updatePage(t.id, { draft: content([], { noIndex: true }) });
     await publishPage(t.id);
     expect((await cols.listPublicPaths()).map((p) => p.path)).toEqual(["/", "/blog/alpha"]);
+  });
+
+  it("listPublicPaths lists top-level entries of a collection with base path /", async () => {
+    await blog();
+    await cols.updateCollection("posts", { basePath: "/" });
+    const t = await createTemplatePage("posts");
+    await publishPage(t.id);
+    expect((await cols.listPublicPaths()).map((p) => p.path)).toEqual(["/beta", "/alpha"]);
   });
 });
 

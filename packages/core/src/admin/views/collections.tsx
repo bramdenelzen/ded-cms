@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Database, Globe, Plus, Search, Settings2 } from "lucide-react";
 import { api, type Collection, type EntryRecord } from "../api";
+import { entryPath } from "../../shared/fields";
 import { Button, Dialog, Empty, FormField, Link, Loading, PageHeader, StatusBadge, formatDate, href, useAdmin, useLoad } from "../ui";
 import { EntryForm } from "./entry";
 
@@ -220,7 +221,7 @@ function EntriesList({ collection: c }: { collection: Collection }) {
                     <Link to={`collections/${c.slug}/${e.id}`} className="row-link" onClick={(ev) => ev.stopPropagation()}>
                       {title(e)}
                     </Link>
-                    {e.slug && <div className="xs muted">{c.basePath ? `${c.basePath}/${e.slug}` : e.slug}</div>}
+                    {e.slug && <div className="xs muted">{c.basePath ? entryPath(c.basePath, e.slug) : e.slug}</div>}
                   </td>
                   {visible.map((f) => (
                     <td key={f.key} className="muted">

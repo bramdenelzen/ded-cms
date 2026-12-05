@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { LAYOUT_OUTLET, type ComponentMeta, type Node, type PageContent, type SeoData } from "../../shared/config";
-import { defaultProps, type ImageValue } from "../../shared/fields";
+import { defaultProps, entryPath, type ImageValue } from "../../shared/fields";
 import {
   duplicateNode,
   findNode,
@@ -390,7 +390,7 @@ function Editor({ initial }: { initial: PageRecord }) {
 
   const selected = selectedId ? findNode(nodes, selectedId)?.node ?? null : null;
   const selectedMeta = selected ? components.get(selected.type) : undefined;
-  const liveUrl = page.isLayout ? "/" : page.path ?? (templateCollection?.basePath && sampleEntries.find((e) => e.id === sampleId)?.slug ? `${templateCollection.basePath}/${sampleEntries.find((e) => e.id === sampleId)!.slug}` : null);
+  const liveUrl = page.isLayout ? "/" : page.path ?? (templateCollection?.basePath && sampleEntries.find((e) => e.id === sampleId)?.slug ? entryPath(templateCollection.basePath, sampleEntries.find((e) => e.id === sampleId)!.slug!) : null);
 
   return (
     <div className="editor" data-drawer={drawer ?? undefined}>

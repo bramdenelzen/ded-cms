@@ -3,7 +3,7 @@ import { HttpError } from "./auth";
 import { LAYOUT_OUTLET, type Node, type PageContent } from "../shared/config";
 import { newId } from "../shared/tree";
 import { getCollection } from "./collections";
-import { flush, pageChanged } from "./tags";
+import { basePathOf, flush, pageChanged } from "./tags";
 import { applyTreeOps, collectOps, type MigrationMap } from "../migrations";
 import { contentVersion } from "./content-migrations";
 
@@ -257,10 +257,10 @@ export async function routePath(
     const content = opts.draft ? page.draft : page.published;
     return content ? { kind: "page", page, content } : null;
   }
-  const i = path.lastIndexOf("/");
-  if (i <= 0) return null;
-  const basePath = path.slice(0, i);
-  const slug = path.slice(i + 1);
+  // "/blog/hello" can be an entry of the collection at "/blog"; "/hello" one of the collection at "/".
+  const basePath = basePathOf(path);
+  if (!basePath) return null;
+  const slug = path.slice(path.lastIndexOf("/") + 1);
   const [hit] = await sql()`
     select p.*, c.slug as template_slug, e.id as entry_id, e.published_data is not null as entry_published
     from cms_collections c

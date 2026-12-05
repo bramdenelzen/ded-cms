@@ -12,9 +12,11 @@ beforeEach(() => {
 describe("cache tags", () => {
   it("tags a route lookup with its path and the base path an entry could live under", () => {
     expect(basePathOf("/")).toBeNull();
-    expect(basePathOf("/about")).toBeNull();
+    expect(basePathOf("/about")).toBe("/");
     expect(basePathOf("/blog/hello")).toBe("/blog");
-    expect(routeTags("/about")).toEqual(["ded-cms:all", "ded-cms:path:/about"]);
+    expect(basePathOf("/blog/")).toBeNull();
+    expect(routeTags("/")).toEqual(["ded-cms:all", "ded-cms:path:/"]);
+    expect(routeTags("/about")).toEqual(["ded-cms:all", "ded-cms:path:/about", "ded-cms:base:/"]);
     expect(routeTags("/a/b/c")).toEqual(["ded-cms:all", "ded-cms:path:/a/b/c", "ded-cms:base:/a/b"]);
   });
 

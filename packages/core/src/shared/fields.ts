@@ -423,6 +423,14 @@ export function interpolate(
   return text.replace(TOKEN_RE, (whole, key: string) => entryText(entry, key, fields) ?? whole);
 }
 
+/**
+ * The URL of an entry under its collection's base path. A base path of "/" puts entries at the
+ * top level ("/studance"); any other base path ("/blog") puts them under it ("/blog/hello").
+ */
+export function entryPath(basePath: string, slug: string): string {
+  return basePath === "/" ? `/${slug}` : `${basePath}/${slug}`;
+}
+
 /** Only let through hrefs that are relative or use a safe scheme. */
 export function safeHref(href: string): string {
   const h = href.trim();
