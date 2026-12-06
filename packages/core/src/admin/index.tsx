@@ -2,8 +2,9 @@
 
 import { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LogOut, Menu, Settings, Users as UsersIcon, X } from "lucide-react";
+import { Activity, Database, FileText, Globe, Image as ImageIcon, Inbox as InboxIcon, LayoutGrid, LogOut, Menu, Settings, Users as UsersIcon, X } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
+import { matchAdminPage, roleAllows, type AdminPageMeta } from "../shared/admin-pages";
 import { api, type Collection, type Inbox, type User } from "./api";
 import { BASE, Button, Ctx, FormField, Link, Loading, href, useConfirm, useToasts, type AdminCtx } from "./ui";
 import { PagesList } from "./views/pages";
@@ -32,6 +33,7 @@ export function AdminProvider({ meta, children }: { meta: AdminMeta; children: R
   const { toast, view: toasts } = useToasts();
   const { confirm, view: confirmView } = useConfirm();
   const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
     api
@@ -78,7 +80,15 @@ export function AdminProvider({ meta, children }: { meta: AdminMeta; children: R
   if (!ctx) {
     return (
       <>
-        <AuthScreen meta={meta} setup={state.needsSetup} onDone={(user) => setState({ user, needsSetup: false })} />
+        <AuthScreen
+          meta={meta}
+          setup={state.needsSetup}
+          onDone={(user) => {
+            setState({ user, needsSetup: false });
+            // Custom admin pages render on the server, which saw no session before this login.
+            router.refresh();
+          }}
+        />
         {toasts}
       </>
     );
@@ -87,7 +97,7 @@ export function AdminProvider({ meta, children }: { meta: AdminMeta; children: R
   return (
     <InProvider.Provider value={true}>
       <Ctx.Provider value={ctx}>
-        {isFullscreen(pathToSegments(pathname)) ? (
+        {isFullscreen(pathToSegments(pathname), meta.admin.pages) ? (
           <Suspense fallback={<Loading />}>{children}</Suspense>
         ) : (
           <Shell>
@@ -107,9 +117,10 @@ export function AdminProvider({ meta, children }: { meta: AdminMeta; children: R
  * The view for one admin URL. Mount it from `app/(cms)/admin/[[...path]]/page.tsx` (`cms.AdminPage`).
  * Inside `AdminLayout` it renders only the view; without it, it brings its own `AdminProvider`.
  */
-export function AdminRoot({ meta, path }: { meta: AdminMeta; path: string[] }) {
+export function AdminRoot({ meta, path, children }: { meta: AdminMeta; path: string[]; children?: ReactNode }) {
   const inProvider = useContext(InProvider);
-  const view = <AdminView path={path} />;
+  // A custom admin page arrives rendered by the server (`cms.AdminPage`) as children.
+  const view = children !== undefined ? <>{children}</> : <AdminView path={path} />;
   return inProvider ? view : <AdminProvider meta={meta}>{view}</AdminProvider>;
 }
 
@@ -118,9 +129,11 @@ function pathToSegments(pathname: string): string[] {
   return pathname.slice(BASE.length).split("/").filter(Boolean).map(decodeURIComponent);
 }
 
-/** The page editor takes the whole window; every other view sits in the shell. */
-function isFullscreen([section, a]: string[]): boolean {
-  return section === "pages" && !!a;
+/** The page editor and custom pages with `layout: "fullscreen"` take the whole window; every other view sits in the shell. */
+function isFullscreen(segments: string[], pages: AdminPageMeta[]): boolean {
+  const [section, a] = segments;
+  if (section === "pages" && !!a) return true;
+  return matchAdminPage(pages, segments)?.page.layout === "fullscreen";
 }
 
 function AdminView({ path }: { path: string[] }) {
@@ -147,6 +160,14 @@ function Shell({ children }: { children: ReactNode }) {
   const lists = collections.filter((c) => c.kind === "collection");
   const globals = collections.filter((c) => c.kind === "global");
   const unread = inboxes.reduce((n, i) => n + i.unread, 0);
+  const customPages = meta.admin.pages.filter((p) => !p.hidden && roleAllows(user.role, p.role));
+  const ungrouped = customPages.filter((p) => !p.group);
+  const groups = [...new Set(customPages.flatMap((p) => (p.group ? [p.group] : [])))];
+  const customLink = (p: AdminPageMeta) => (
+    <Link key={p.path} to={p.path} className="nav-link" aria-current={current(p.path)}>
+      {p.icon ?? <LayoutGrid />} <span className="nav-text">{p.label}</span>
+    </Link>
+  );
   // On narrow screens the sidebar is a drawer behind the menu button (see `.shell` in admin.css).
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => setNavOpen(false), [pathname]);
@@ -189,6 +210,7 @@ function Shell({ children }: { children: ReactNode }) {
         <Link to="media" className="nav-link" aria-current={current("media")}>
           <ImageIcon /> Media
         </Link>
+        {ungrouped.map(customLink)}
         {inboxes.length > 0 && <div className="nav-label">Inbox</div>}
         {inboxes.map((i) => (
           <Link key={i.slug} to={`inbox/${i.slug}`} className="nav-link" aria-current={current(`inbox/${i.slug}`)}>
@@ -215,6 +237,12 @@ function Shell({ children }: { children: ReactNode }) {
         <Link to="collections" className="nav-link muted" aria-current={pathname === href("collections") ? "page" : undefined}>
           <Settings /> Manage collections
         </Link>
+        {groups.map((group) => (
+          <div key={group} role="group" aria-label={group} style={{ display: "contents" }}>
+            <div className="nav-label">{group}</div>
+            {customPages.filter((p) => p.group === group).map(customLink)}
+          </div>
+        ))}
         <div className="sidebar-footer">
           {user.role === "admin" && (
             <Link to="users" className="nav-link" aria-current={current("users")}>

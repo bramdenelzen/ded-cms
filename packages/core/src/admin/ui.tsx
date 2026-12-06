@@ -19,6 +19,10 @@ import { X } from "lucide-react";
 import type { AdminMeta } from "../shared/config";
 import type { Collection, Inbox, User } from "./api";
 
+// Markup-only building blocks live in primitives.tsx (no "use client"), so Server Components can
+// use them too, e.g. on custom admin pages. Re-exported here for the admin's own views.
+export { Empty, FormField, Loading, PageHeader, formatDate } from "./primitives";
+
 /* ---------- App context ---------- */
 
 export interface AdminCtx {
@@ -116,44 +120,6 @@ export function Button({ variant = "default", size = "md", icon, asChild, classN
 }
 
 /* ---------- Form bits ---------- */
-
-export function FormField({
-  label,
-  required,
-  help,
-  error,
-  children,
-  htmlFor,
-  aside,
-}: {
-  label: ReactNode;
-  required?: boolean;
-  help?: ReactNode;
-  error?: string | null;
-  children: ReactNode;
-  htmlFor?: string;
-  aside?: ReactNode;
-}) {
-  return (
-    <div className="field">
-      <div className="row">
-        <label className="field-label" htmlFor={htmlFor}>
-          {label}
-          {required && (
-            <span className="req" aria-hidden>
-              *
-            </span>
-          )}
-        </label>
-        <span className="spacer" />
-        {aside}
-      </div>
-      {children}
-      {help && <span className="field-help">{help}</span>}
-      {error && <span className="field-error">{error}</span>}
-    </div>
-  );
-}
 
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -337,32 +303,6 @@ export function StatusBadge({ status }: { status: "draft" | "published" | "chang
   return <span className={`badge ${status}`}>{label}</span>;
 }
 
-export function Empty({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
-  return (
-    <div className="empty">
-      {icon}
-      <h3>{title}</h3>
-      {children}
-    </div>
-  );
-}
-
-export function Loading() {
-  return <div className="loading">Loading…</div>;
-}
-
-export function PageHeader({ crumbs, title, actions }: { crumbs?: ReactNode; title: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="page-header">
-      <div>
-        {crumbs && <div className="crumbs">{crumbs}</div>}
-        <h1>{title}</h1>
-      </div>
-      {actions && <div className="row">{actions}</div>}
-    </div>
-  );
-}
-
 /** Load data from the API with loading and error state. */
 type LoadResult<T> = { data: T; error: null } | { data: null; error: string };
 
@@ -445,9 +385,4 @@ export function useLoad<T>(key: string, fn: () => Promise<T>) {
     reload,
     setData: (d: T) => setState({ data: d, error: null, loading: false, key: latest.current }),
   };
-}
-
-export function formatDate(iso: string | null | undefined) {
-  if (!iso) return "";
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
