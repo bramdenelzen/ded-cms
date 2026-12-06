@@ -43,6 +43,17 @@ export default defineConfig({
   admin: {
     name: "Example CMS",
     login: { tagline: "Edit the Example website." },
+    // Pages the developers add to the admin. Core checks the login and role before rendering them.
+    pages: [
+      {
+        path: "bug-overview",
+        label: "Bug overview",
+        group: "Tools",
+        role: "editor",
+        // Lazy, because the page imports `cms`, which imports this file.
+        load: () => import("@/admin/bug-overview"),
+      },
+    ],
     // theme: { brand: "#0a0a0a", radius: "6px", font: "Inter" },
   },
 

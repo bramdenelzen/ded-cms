@@ -25,6 +25,7 @@
     "./render": "./src/render/index.tsx",
     "./admin": "./src/admin/index.tsx",
     "./admin/layout": "./src/admin/layout.tsx",
+    "./admin/ui": "./src/admin/kit.tsx",
     "./inbox": "./src/admin/inbox-kit.tsx",
     "./preview": "./src/preview/index.tsx",
     "./migrations": "./src/migrations/index.ts",
@@ -64,6 +65,10 @@
       "./admin/layout": {
         "types": "./dist/admin/layout.d.ts",
         "default": "./dist/admin/layout.js"
+      },
+      "./admin/ui": {
+        "types": "./dist/admin/kit.d.ts",
+        "default": "./dist/admin/kit.js"
       },
       "./inbox": {
         "types": "./dist/admin/inbox-kit.d.ts",

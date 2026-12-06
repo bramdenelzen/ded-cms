@@ -1242,6 +1242,49 @@ body.ded {
   background: color-mix(in srgb, var(--cms-color-danger) 6%, var(--cms-color-surface));
   color: var(--cms-color-danger);
 }
+.notice.tone-success,
+.notice.tone-warning {
+  --tone: var(--cms-color-success);
+  border-color: color-mix(in srgb, var(--tone) 40%, var(--cms-color-surface));
+  background: color-mix(in srgb, var(--tone) 6%, var(--cms-color-surface));
+}
+.notice.tone-warning {
+  --tone: var(--cms-color-warning);
+}
+
+/* ---------- UI kit (custom admin pages, "@bramdenelzen/ded-cms/admin/ui") ---------- */
+.page[data-wide] {
+  max-width: none;
+}
+.kit-grid {
+  display: grid;
+  gap: var(--cms-space-4);
+}
+.kit-stat {
+  padding: var(--cms-space-4) var(--cms-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cms-space-1);
+}
+.kit-stat-label,
+.kit-stat-hint {
+  font-size: var(--cms-font-size-sm);
+  color: var(--cms-color-text-muted);
+}
+.kit-stat-value {
+  font-size: var(--cms-font-size-2xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.badge.tone-success {
+  color: var(--cms-color-success);
+}
+.badge.tone-warning {
+  color: var(--cms-color-warning);
+}
+.badge.tone-danger {
+  color: var(--cms-color-danger);
+}
 .loading {
   padding: var(--cms-space-12);
   text-align: center;

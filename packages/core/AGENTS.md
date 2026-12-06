@@ -394,6 +394,101 @@ Marketers can rename or delete globals and collections, so always handle `null` 
 
 Don't read a global to build the header, footer or navigation: those belong in the site layout (see "Site layout"), where marketers edit them visually.
 
+## Custom admin pages
+
+Developers can add their own pages to the admin panel: dashboards, tools, reports, anything a bigger system needs. Core puts them in the sidebar, renders them inside the admin (sidebar, toasts and dialogs stay mounted, navigation is instant) and checks the login and role **on the server before the page's code runs**. What the page shows is up to you: Server Components, your own database, server actions.
+
+Register each page in `cms.config.ts`; no new route files are needed (`cms.AdminPage` serves them):
+
+```ts
+admin: {
+  pages: [
+    {
+      path: "orders",               // /admin/orders and everything below it (/admin/orders/123)
+      label: "Orders",              // sidebar text
+      icon: <ShoppingCart />,       // optional, any React element; default a grid icon
+      group: "Shop",                // optional sidebar heading; without one the page sits below Media
+      role: "editor",               // lowest role that may open it: viewer | editor | admin (default admin)
+      load: () => import("@/admin/orders"), // the page component, as the module's default export
+      // layout: "fullscreen",      // no sidebar, like the page editor
+      // hidden: true,              // not in the sidebar; works by URL (e.g. a detail page you link to)
+    },
+  ],
+},
+```
+
+`load` is a lazy import because the page usually imports `cms` from `src/cms.ts`, which imports `cms.config.ts`. `path` is lowercase segments of letters, digits and dashes. It can't start with a built-in section (`pages`, `collections`, `inbox`, `media`, `users`, `health`, `account`); `defineConfig` throws on that and on duplicates. When two paths match, the longer one wins.
+
+The page component gets `{ user, path, searchParams }`: the logged-in user, the URL segments below the page's own path (`["123"]` for `/admin/orders/123`) and the query string. It may be `async`:
+
+```tsx
+// src/admin/orders.tsx (a Server Component)
+import { Card, Page, PageHeader, Table, formatDate, type AdminPageProps } from "@bramdenelzen/ded-cms/admin/ui";
+import { db } from "@/lib/db";
+import { RefundButton } from "./refund-button"; // a "use client" component
+
+export default async function Orders({ user, path, searchParams }: AdminPageProps) {
+  const orders = await db.orders.list({ status: searchParams.status });
+  return (
+    <Page>
+      <PageHeader title="Orders" />
+      <Card padded={false}>
+        <Table>
+          <thead><tr><th>Order</th><th>Placed</th><th /></tr></thead>
+          <tbody>
+            {orders.map((o) => (
+              <tr key={o.id}><td>{o.number}</td><td>{formatDate(o.createdAt)}</td><td><RefundButton id={o.id} /></td></tr>
+            ))}
+          </tbody>
+        </Table>
+      </Card>
+    </Page>
+  );
+}
+```
+
+### Security: what core checks, and what you must check
+
+- **The page**: core reads the session cookie on the server and only loads and renders the page for a user with `role`. Logged out or too low a role, the page's module is never called and the response contains none of its data. The sidebar hides pages the user's role can't open.
+- **Server actions and route handlers are public endpoints.** Anyone can call them directly, whatever page they came from, so the page's check does not cover them. Start each one with `await cms.requireUser(role)`: it returns the user, or throws an `HttpError` (401 logged out, 403 role too low).
+
+```ts
+"use server";
+export async function refund(orderId: string) {
+  const user = await cms.requireUser("editor");
+  // ...
+  revalidatePath("/admin/orders");
+}
+```
+
+- `cms.getUser()` returns the logged-in admin user or `null`, for server code that behaves differently per user.
+- Data you read with `cms.find` goes through the data cache like on the site. Your own data does not: read it as fresh as you need.
+
+### The UI kit (`@bramdenelzen/ded-cms/admin/ui`)
+
+Build pages from the admin's own parts so they blend in. All of them use the `--cms-*` design tokens, so the client's white-label theme and dark mode apply without work.
+
+| Export | What it is | Server Component? |
+| --- | --- | --- |
+| `Page` | The content column with the admin's width and spacing (`wide` for full width). Wrap every page in it, except `layout: "fullscreen"` | yes |
+| `PageHeader` | Title, optional `crumbs` and `actions` | yes |
+| `Card` | A surface; `title` and `actions` add a header, `padded={false}` for a table edge to edge | yes |
+| `Stack`, `Row`, `Grid` | Column, row (`wrap`), responsive equal columns (`min` width in px); `gap` uses the spacing scale | yes |
+| `Stat` | A number with a label and `hint`, for overviews | yes |
+| `Table` | A `<table>` in the admin's style; write `thead`/`tbody` yourself | yes |
+| `Badge`, `Notice` | Status label and message box; `tone`: neutral, success, warning, danger | yes |
+| `Input`, `Textarea`, `Select`, `FormField` | Form controls; `FormField` adds the label, help and error text | yes |
+| `Empty`, `Loading` | Empty state and loading text | yes |
+| `formatDate(iso)` | Date and time in the reader's locale | yes |
+| `Button` | `variant` default/primary/ghost/danger, `size`, `icon`, `asChild` for a link. A `type="submit"` button in a server-action form works in a Server Component; `onClick` needs a client component | partly |
+| `AdminLink` | A link to an admin URL (`to="orders/123"`) without reloading the admin | yes |
+| `Switch`, `Dialog` | Toggle and modal | client only |
+| `useAdmin()` | `{ user, toast, confirm }`. `confirm({ title, message, confirmLabel, danger })` resolves to `true`/`false` in the admin's own dialog | client only |
+
+Never use `window.alert`, `confirm` or `prompt`: use `useAdmin().confirm` and `toast`. Your own CSS (a CSS Module next to the page) should use the same tokens (`var(--cms-color-border)`, `var(--cms-space-4)`; see "Design tokens"), never literal colours.
+
+Only what `admin/ui` exports is public; class names such as `.card` and the admin's other internals can change in any release.
+
 ## Project wiring (already done in a new project)
 
 The app only wires the CMS into Next.js. All CMS behaviour lives in `@bramdenelzen/ded-cms`, so a client site picks up fixes and features by bumping the package version; never copy CMS logic into an app. Each file below is a re-export or a one-line call:
@@ -401,7 +496,7 @@ The app only wires the CMS into Next.js. All CMS behaviour lives in `@bramdenelz
 | File | Contents |
 | --- | --- |
 | `next.config.ts` | `export default withDedCms({ ...yourConfig })` from `@bramdenelzen/ded-cms/next-config` |
-| `cms.config.ts` | `defineConfig({ components, collections, migrations, admin, siteUrl })` |
+| `cms.config.ts` | `defineConfig({ components, collections, migrations, admin, siteUrl })`; `admin.pages` lists custom admin pages |
 | `migrations/index.ts` | Generated by `ded-cms migration:new`; `cms.config.ts` imports `migrations` from it |
 | `package.json` | `"build": "next build && ded-cms migrate"` |
 | `src/cms.ts` | `export const cms = createCms(config)` from `@bramdenelzen/ded-cms/server` (server only) |
@@ -427,6 +522,7 @@ The site and the admin use **separate root layouts** (route groups), so site CSS
 | `@bramdenelzen/ded-cms/render` | `RichText`, `RenderNodes` | Inside components |
 | `@bramdenelzen/ded-cms/server` | `createCms(config)` | The server facade, below |
 | `@bramdenelzen/ded-cms/server` | `siteOrigin(siteUrl?)` | The site's public origin: `siteUrl`, else the request host |
+| `@bramdenelzen/ded-cms/admin/ui` | `Page`, `PageHeader`, `Card`, `Table`, `Button`, `useAdmin`… | The admin's UI kit for custom admin pages (see "Custom admin pages") |
 | `@bramdenelzen/ded-cms/admin/layout` | `AdminLayout`, `adminMetadata(config)` | Admin root layout (loads the admin CSS and theme, and keeps the session and sidebar mounted while marketers move between admin pages) |
 | `@bramdenelzen/ded-cms/preview` | `PreviewRoot` | Editor canvas; render it from a client page |
 | `@bramdenelzen/ded-cms/migrations` | `defineMigration`, types | Migration files (see "Changing a component after launch") |
@@ -439,7 +535,8 @@ What `createCms(config)` returns:
 | `handlers` | `{ GET, POST, PATCH, PUT, DELETE }` for the API route |
 | `Page`, `generateMetadata` | Default export and `generateMetadata` of the site catch-all |
 | `Layout` | Wraps `{children}` in the site's root layout: renders the published site layout |
-| `AdminPage` | Default export of the admin catch-all; renders only the view for the URL (the shell lives in `AdminLayout`) |
+| `AdminPage` | Default export of the admin catch-all; renders only the view for the URL (the shell lives in `AdminLayout`), including custom admin pages |
+| `requireUser(role)`, `getUser()` | The logged-in admin user in server code; `requireUser` throws 401/403. Call it in every server action of a custom admin page |
 | `sitemap`, `robots` | Default exports of `app/sitemap.ts` and `app/robots.ts` |
 | `renderPage(slug)`, `metadata(slug)` | Lower-level versions of `Page` / `generateMetadata`, for a custom catch-all. `renderPage` returns `null` when nothing lives at the path. |
 | `getGlobal(slug)`, `find(query)`, `createEntry(collection, data)` | Reading marketer data and writing to code collections from server code |

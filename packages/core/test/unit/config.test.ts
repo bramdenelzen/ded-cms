@@ -106,7 +106,7 @@ describe("admin metadata", () => {
         defineCollection({ slug: "hidden", name: "Hidden", fields: { a: { type: "text" } } }),
       ],
     });
-    expect(meta.admin).toEqual({ name: "ded-cms", logo: { light: "/l.svg" } });
+    expect(meta.admin).toEqual({ name: "ded-cms", logo: { light: "/l.svg" }, pages: [] });
     expect(meta.components.map((c) => c.name)).toEqual(["hero-banner"]);
     expect(Object.keys(meta.inboxes)).toEqual(["leads"]);
     expect(meta.inboxes.leads.detail).toBe(Detail);

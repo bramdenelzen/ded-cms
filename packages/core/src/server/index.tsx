@@ -1,7 +1,7 @@
 import "server-only";
 import type { Metadata, MetadataRoute } from "next";
 import { cache, type ReactNode } from "react";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { CmsConfig, ComponentMeta } from "../shared/config";
@@ -20,6 +20,9 @@ import { fingerprint, flush, tags } from "./tags";
 import { mergeResolved, resolveProps } from "./resolve";
 import { RenderNodes } from "../render";
 import { AdminRoot } from "../admin";
+import { Empty, Page as AdminSection } from "../admin/primitives";
+import { matchAdminPage, roleAllows, type AdminPageDefinition, type AdminRole } from "../shared/admin-pages";
+import * as auth from "./auth";
 
 export { HttpError } from "./auth";
 export type { Collection, EntryRecord, FieldUsage } from "./collections";
@@ -29,7 +32,10 @@ export type { PageRecord } from "./pages";
 const CMS_PATHS = { admin: "/admin", api: "/api/cms/", media: "/api/cms/media/", preview: "/cms-preview" } as const;
 
 type SlugProps = { params: Promise<{ slug?: string[] }> };
-type AdminProps = { params: Promise<{ path?: string[] }> };
+type AdminProps = {
+  params: Promise<{ path?: string[] }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
 
 /**
  * The site's public origin without a trailing slash: `siteUrl` if given, else the host
@@ -198,9 +204,59 @@ export function createCms(config: CmsConfig) {
     return page;
   }
 
-  async function AdminPage({ params }: AdminProps) {
+  /** The logged-in admin user of this request (session cookie), or null. */
+  async function getUser(): Promise<auth.User | null> {
+    await ready();
+    return auth.userForSession((await cookies()).get(auth.SESSION_COOKIE)?.value);
+  }
+
+  async function AdminPage({ params, searchParams }: AdminProps) {
     const { path = [] } = await params;
-    return <AdminRoot meta={toAdminMeta(config)} path={path} />;
+    const meta = toAdminMeta(config);
+    const match = matchAdminPage(config.admin?.pages, path);
+    if (!match) return <AdminRoot meta={meta} path={path} />;
+    return (
+      <AdminRoot meta={meta} path={path}>
+        {await customAdminPage(match.page, match.rest, (await searchParams) ?? {})}
+      </AdminRoot>
+    );
+  }
+
+  /**
+   * A developer's admin page, rendered only for a session with the page's role. The admin checks
+   * the login in the browser too, but this page's server code runs before that, so the check that
+   * keeps its data private has to happen here: without it, the page is never even loaded.
+   */
+  async function customAdminPage(
+    page: AdminPageDefinition,
+    rest: string[],
+    searchParams: Record<string, string | string[] | undefined>,
+  ): Promise<ReactNode> {
+    const user = await getUser();
+    // Logged out: the admin shows its login screen instead of this, and refreshes after login.
+    // Seen only when the browser still thinks it is logged in, e.g. after the session expired.
+    if (!user) {
+      return (
+        <AdminSection>
+          <Empty title="Your session has ended">
+            <a className="btn btn-primary" href={CMS_PATHS.admin}>
+              Log in again
+            </a>
+          </Empty>
+        </AdminSection>
+      );
+    }
+    if (!roleAllows(user.role, page.role)) {
+      return (
+        <AdminSection>
+          <Empty title="You don't have access to this page">
+            <p className="small">Ask an admin if you need it.</p>
+          </Empty>
+        </AdminSection>
+      );
+    }
+    const { default: Component } = await page.load();
+    return <Component user={user} path={rest} searchParams={searchParams} />;
   }
 
   async function sitemap(opts: { baseUrl?: string } = {}): Promise<MetadataRoute.Sitemap> {
@@ -248,8 +304,26 @@ export function createCms(config: CmsConfig) {
     /** `export const generateMetadata = cms.generateMetadata` next to `cms.Page`. */
     generateMetadata: async ({ params }: SlugProps): Promise<Metadata> => metadata((await params).slug),
 
-    /** `export default cms.AdminPage` in `app/(cms)/admin/[[...path]]/page.tsx`. */
+    /**
+     * `export default cms.AdminPage` in `app/(cms)/admin/[[...path]]/page.tsx`. Also renders the
+     * custom pages in `admin.pages`, after checking the session and role on the server.
+     */
     AdminPage,
+
+    /** The logged-in admin user of this request (from the session cookie), or null. For server code. */
+    getUser,
+
+    /**
+     * The logged-in admin user with at least `role`, or an `HttpError` (401 logged out, 403 role too low).
+     * Call it first in every server action and route handler of a custom admin page: they are public
+     * endpoints, so the page's own check doesn't cover them.
+     */
+    async requireUser(role: AdminRole): Promise<auth.User> {
+      const user = await getUser();
+      if (!user) throw new auth.HttpError(401, "Please log in");
+      if (!roleAllows(user.role, role)) throw new auth.HttpError(403, "You don't have permission to do this");
+      return user;
+    },
 
     /** `export default cms.robots` in `app/robots.ts`. Keeps crawlers out of the admin, API and preview. */
     robots,

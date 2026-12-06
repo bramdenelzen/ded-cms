@@ -3,6 +3,7 @@ import type { ColorToken } from "./theme";
 import type { FieldMap, InferFields, CollectionField, Field } from "./fields";
 import { fieldLabel, titleCase } from "./fields";
 import type { MigrationMap } from "../migrations";
+import { toAdminPageMeta, validateAdminPages, type AdminPageDefinition, type AdminPageMeta } from "./admin-pages";
 
 /* ---------- Page tree ---------- */
 
@@ -222,6 +223,12 @@ export interface AdminConfig {
   favicon?: string;
   theme?: AdminTheme;
   login?: { tagline?: string };
+  /**
+   * Pages the developer adds to the admin panel, rendered inside the admin with its sidebar.
+   * Core checks the session and role on the server before a page's code runs.
+   * See "Custom admin pages" in AGENTS.md.
+   */
+  pages?: AdminPageDefinition[];
 }
 
 export interface CmsConfig {
@@ -244,6 +251,7 @@ export function defineConfig(config: CmsConfig): CmsConfig {
     if (seen.has(c.name)) throw new Error(`ded-cms: duplicate component name "${c.name}"`);
     seen.add(c.name);
   }
+  validateAdminPages(config.admin?.pages);
   for (const [id, m] of Object.entries(config.migrations ?? {})) {
     if (!/^\d{8}-\d{6}-[a-z0-9][a-z0-9-]*$/.test(id) || (m as { __dedMigration?: unknown })?.__dedMigration !== true) {
       throw new Error(`ded-cms: migrations["${id}"] is not a migration made with defineMigration in migrations/<timestamp>-<name>.ts`);
@@ -266,7 +274,7 @@ export interface ComponentMeta {
 }
 
 export interface AdminMeta {
-  admin: Required<Pick<AdminConfig, "name">> & AdminConfig;
+  admin: Required<Pick<AdminConfig, "name">> & Omit<AdminConfig, "pages"> & { pages: AdminPageMeta[] };
   components: ComponentMeta[];
   /** Inbox options per code collection slug. `detail` travels as a client component reference. */
   inboxes: Record<string, InboxOptions>;
@@ -290,7 +298,8 @@ export function toComponentMeta(c: AnyComponentDefinition): ComponentMeta {
 
 export function toAdminMeta(config: CmsConfig): AdminMeta {
   return {
-    admin: { name: "ded-cms", ...config.admin },
+    // Page loaders are server functions; the browser only gets the rest of each page.
+    admin: { name: "ded-cms", ...config.admin, pages: toAdminPageMeta(config.admin?.pages) },
     components: config.components.map(toComponentMeta),
     inboxes: Object.fromEntries(
       (config.collections ?? []).filter((c) => c.admin === "inbox" && c.inbox).map((c) => [c.slug, c.inbox!]),
