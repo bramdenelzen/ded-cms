@@ -95,7 +95,7 @@ pnpm e2e
 
 It builds the example app for production and starts it on port 3100 against `E2E_DATABASE_URL` (default `postgres://ded:ded@localhost:5433/ded_e2e`), which is **wiped at the start of every run** and must end in `_e2e`. Locally an app already running on port 3100 is reused (start it against the same database), and `E2E_SKIP_BUILD=1` skips the build. Failed tests keep a trace: `pnpm --filter e2e exec playwright show-trace <path>`.
 
-GitHub Actions runs type checks, both test projects and the end-to-end tests on every push and pull request (`.github/workflows/ci.yml`). A failed end-to-end run uploads the Playwright report as an artifact.
+GitHub Actions runs a package check (pack + `scripts/verify-pack.mjs`), type checks, both test projects and the end-to-end tests on every pull request and on every push to main (`.github/workflows/ci.yml`, called by `release.yml` on main). A failed end-to-end run uploads the Playwright report as an artifact.
 
 ## Publishing `@bramdenelzen/ded-cms`
 
@@ -103,11 +103,25 @@ The package is published under the npm user scope `@bramdenelzen`, so it has to 
 
 The package is built to JavaScript and type declarations on pack (`packages/core/scripts/build.mjs`); inside this monorepo the example app keeps using the TypeScript source directly.
 
+### Releasing (automatic, from main)
+
+`.github/workflows/release.yml` runs on every push to main:
+
+1. It runs the full CI (`ci.yml`): package check, typecheck, unit and database tests, end-to-end tests.
+2. It looks up whether the `version` in `packages/core/package.json` is already on npm. If it is, it stops: a push without a version bump only runs the checks (npm refuses to publish a version twice).
+3. If the version is new and every check passed, it runs `pnpm publish` with npm trusted publishing (OIDC, no token) and provenance. Versions with a prerelease part (`0.8.0-beta.1`) go to the `next` dist-tag, others to `latest`.
+4. It creates the git tag `vX.Y.Z` and a GitHub release with generated notes.
+
+So a release is: bump the version in the pull request (`cd packages/core && npm version minor --no-git-tag-version`, or edit `package.json`), merge it, done. `workflow_dispatch` lets you rerun it from the Actions tab.
+
+One-time npm setup: on npmjs.com, open the package, **Settings → Trusted publishing → GitHub Actions**, and enter owner `bramdenelzen`, repository `ded-cms`, workflow filename `release.yml`, no environment.
+
+### Publishing by hand (fallback)
+
 ```bash
 git checkout main && git pull
 pnpm install
 cd packages/core
-npm version patch          # later releases only (or minor / major); the first release is 0.1.0
 npm login                  # once
 pnpm publish --access public
 ```
