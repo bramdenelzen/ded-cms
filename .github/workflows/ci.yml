@@ -1,11 +1,29 @@
 name: CI
 
+# Runs on pull requests, and on main as the gate of release.yml (which calls this workflow).
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 jobs:
+  package:
+    # Builds and packs @bramdenelzen/ded-cms exactly as `pnpm publish` would, and checks the tarball.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Pack
+        working-directory: packages/core
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+      - name: Check the tarball's exports and bin
+        working-directory: packages/core
+        run: node scripts/verify-pack.mjs "$RUNNER_TEMP"/pack/*.tgz
+
   test:
     runs-on: ubuntu-latest
     services:
